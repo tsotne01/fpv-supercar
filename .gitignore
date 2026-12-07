@@ -1,0 +1,18 @@
+# Build artifacts
+build/
+*.hex
+*.elf
+*.bin
+*.o
+*.a
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
