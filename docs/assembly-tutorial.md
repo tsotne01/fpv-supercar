@@ -89,7 +89,7 @@ Follow this order so every bolt remains accessible:
 
 ## Phase 4: Electronics Harness & Controller Assembly
 
-Follow [wiring.md](wiring.md) for full pin tables and resistor voltage dividers:
+Follow [wiring.md](wiring.md) for full pin tables and resistor voltage dividers. For a picture-by-picture, one-component-per-step version (Georgian) use the [illustrated wiring guide](wiring-guide.md):
 
 1. **Car Harness:**
    - **Built-in snap cradles (no screws, no tape):** the USB-C Nano clone (`45 × 18 mm`, `PE0`/`PE1` pads in the corners, **no M2 holes**) and the `Ra-02` breakout (`19 × 25 mm`, no holes) each click into a printed cradle on `01a`. Each cradle is a `1.4 mm` wall pocket with `+0.25 mm` slip per side (Nano `45.5 × 18.5 mm`, Ra-02 `25.5 × 19.5 mm`). The PCB rests on end ledges at `Z 18` (`6 mm` above the deck), and the centre stays open for solder joints and bent header wires. The wall rim sits at `Z 20.6`, and two `0.4 mm` snap bumps on free fingers (cut loose by `0.8 mm` slits) hold the top edge.

@@ -146,7 +146,7 @@ car/controller pair when several cars share a field.
 | A2 | DHT22 (optional) | `USE_DHT22 1`, 10 kΩ pull-up |
 | A3, A4, A5, A6, A7 | free | A6/A7 are analog-only (e.g. battery divider) |
 
-**Power**: feed the servos from a 5–6 V BEC/UBEC (≥ 2 A), not from the
+**Power**: feed the servos from a 5–6 V BEC/UBEC (≥ 3 A), not from the
 Nano's 5 V pin. MG90S stall current alone is ~700 mA. Tie all grounds
 together. A 10 kΩ pull-down on the ESC signal keeps it quiet while the Nano
 boots.
