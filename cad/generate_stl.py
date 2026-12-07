@@ -1,0 +1,941 @@
+#!/usr/bin/env python3
+"""Generate every printable fpv-supercar part as a binary STL and verify it.
+
+    python cad/generate_stl.py            # writes cad/stl/*.stl
+
+Pure Python (standard library only).  Each part is built by ``parts.py``,
+rotated into its print orientation, dropped onto the bed corner, written, then
+read back from disk and checked:
+
+  * triangle count > 0, every coordinate finite (no NaN / Inf)
+  * positive enclosed volume, no degenerate facets, closed (watertight) shells
+  * fits the Elegoo Neptune 4 safe envelope: X <= 200, Y <= 200, Z <= 240 mm
+
+Then it runs the engineering checks (all hard failures):
+
+  * gear layout: M1.0 centre distances, spur ground clearance, pinion/spur
+    interpenetration through a full pinion pitch, motor slot / plate webs
+  * controller: every module footprint stays inside the case wall
+  * aerodynamic + ground-effect DoD (``aero_checks``): drag-shape proxy, roof
+    and overall height, silhouette frontal area vs the previous tall-cockpit
+    revision, nose height / slope / taper, Venturi tunnel areas (measured on
+    the keel meshes), diffuser angle, ground clearance; Kamm flap travel
+  * packaging (``packaging_checks``): roof clearance over every internal
+    component, LiPo / electronics envelopes, FPV camera view cone + sight line
+  * modularity (``modularity_checks``): battery lift-out envelope, snap-fit
+    and tongue clearances, barb engagement, beam strain, bolt count
+
+The script exits non-zero if any check fails.
+"""
+import math
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import meshkit as mk  # noqa: E402
+import parts as P     # noqa: E402
+
+OUT_DIR = os.path.join(HERE, "stl")
+
+
+# --------------------------------------------------------------------------
+# Drivetrain / layout checks (hard failures)
+# --------------------------------------------------------------------------
+def _gear_poly(teeth, rot, cx=0.0, cy=0.0):
+    c, s = math.cos(rot), math.sin(rot)
+    return [(cx + x * c - y * s, cy + x * s + y * c) for x, y in P.gear_profile(teeth)]
+
+
+def _polys_overlap(a, b, ca, ra, cb, rb):
+    """True if two gear outlines interpenetrate (vertex containment or edge crossing).
+    Only vertices / edges inside the other gear's tip circle are tested."""
+    near_a = [p for p in a if math.hypot(p[0] - cb[0], p[1] - cb[1]) <= rb + 0.01]
+    near_b = [p for p in b if math.hypot(p[0] - ca[0], p[1] - ca[1]) <= ra + 0.01]
+    if any(mk.point_in_polygon(x, y, b) for x, y in near_a):
+        return True
+    if any(mk.point_in_polygon(x, y, a) for x, y in near_b):
+        return True
+    ea = [(a[i], a[(i + 1) % len(a)]) for i in range(len(a)) if a[i] in near_a]
+    eb = [(b[i], b[(i + 1) % len(b)]) for i in range(len(b)) if b[i] in near_b]
+    return any(mk._segments_cross(p, q, r, s) for p, q in ea for r, s in eb)
+
+
+def gear_mesh_clearance(spur_teeth, cd, phases=12):
+    """Rotate a meshed pinion/spur pair through one pinion pitch; return the
+    number of interpenetrating phases (0 = clean mesh) and the radial tip gap."""
+    zp, zs = P.PINION_TEETH, spur_teeth
+    alpha = math.radians(P.MOTOR_ANGLE)
+    rs_tip, rp_tip = P.MODULE * (zs + 2) / 2.0, P.MODULE * (zp + 2) / 2.0
+    pc = (cd * math.cos(alpha), cd * math.sin(alpha))
+    bad = 0
+    for k in range(phases):
+        d = (2 * math.pi / zp) * k / phases            # pinion turns d, spur turns -d * zp / zs
+        spur = _gear_poly(zs, alpha + math.pi / zs - d * zp / zs)
+        pin = _gear_poly(zp, alpha + math.pi + d, *pc)
+        if _polys_overlap(spur, pin, (0.0, 0.0), rs_tip, pc, rp_tip):
+            bad += 1
+    root_s = P.MODULE * zs / 2.0 - 1.25 * P.MODULE
+    root_p = P.MODULE * zp / 2.0 - 1.25 * P.MODULE
+    tip_gap = min(cd - rp_tip - root_s, cd - rs_tip - root_p)
+    return bad, tip_gap
+
+
+def design_checks():
+    """Engineering checks on the parametric layout.  Returns (messages, failures)."""
+    msgs, fails = [], []
+
+    def req(ok, text):
+        (msgs if ok else fails).append(("PASS  " if ok else "FAIL  ") + text)
+
+    cd = P.MODULE * (P.PINION_TEETH + P.SPUR_TEETH) / 2.0
+    cd_ht = P.MODULE * (P.PINION_TEETH + P.SPUR_TEETH_HT) / 2.0
+    req(abs(P.CENTER_DIST - cd) < 1e-9 and abs(P.CENTER_DIST - 28.0) < 1e-9,
+        "M%.1f 14T/42T centre distance = MODULE*(14+42)/2 = %.1f mm (3:1)" % (P.MODULE, P.CENTER_DIST))
+    req(abs(P.CENTER_DIST_HT - cd_ht) < 1e-9 and abs(P.CENTER_DIST_HT - 31.0) < 1e-9,
+        "M%.1f 14T/48T centre distance = %.1f mm (%.2f:1)" % (P.MODULE, P.CENTER_DIST_HT, P.SPUR_TEETH_HT / P.PINION_TEETH))
+    req(P.BEARING_OD == 22.0 and P.AXLE_D == 8.0 and P.BEARING_W == 7.0, "bearing pockets take a 608zz (22 x 8 x 7)")
+    req(P.AXLE_HEX_AF / math.cos(math.radians(30)) < P.AXLE_D, "axle hex corners pass an 8 mm bore")
+
+    # ground clearance: hard limit, analytic tip radius AND the posed spur mesh
+    for teeth, need in ((P.SPUR_TEETH, 5.0), (P.SPUR_TEETH_HT, P.MIN_GROUND_CLEARANCE)):
+        tip_r = P.MODULE * (teeth + 2) / 2.0
+        clear = P.AXLE_Z - tip_r
+        posed = P._pose_y(P.spur(teeth), P.REAR_AXLE_X, P.SPUR_Y0, P.AXLE_Z)
+        zmin = mk.bbox(posed)[0][2]
+        req(clear >= need - 1e-9 and clear >= P.MIN_GROUND_CLEARANCE - 1e-9 and zmin >= P.MIN_GROUND_CLEARANCE - 1e-6,
+            "ground clearance %dT spur: AXLE_Z %.1f - tip r %.1f = %.1f mm (mesh low point Z %.2f), need >= %.1f"
+            % (teeth, P.AXLE_Z, tip_r, clear, zmin, need))
+
+    # gear pairs mesh without interpenetration at the slot ends
+    for teeth, c in ((P.SPUR_TEETH, P.CENTER_DIST), (P.SPUR_TEETH_HT, P.CENTER_DIST_HT)):
+        bad, gap = gear_mesh_clearance(teeth, c)
+        req(bad == 0 and gap > 0, "14T/%dT at %.1f mm: %d/12 overlapping phases, tip-to-root gap %.2f mm"
+            % (teeth, c, bad, gap))
+
+    # motor slot spans exactly 28..31 mm and every motor hole stays inside the plate
+    c0, c1 = P.motor_center(P.CENTER_DIST), P.motor_center(P.CENTER_DIST_HT)
+    span = math.hypot(c1[0] - c0[0], c1[1] - c0[1])
+    outline = P.MOTOR_PLATE_OUTLINE()
+    holes = P.motor_plate_holes()
+    inside = all(mk.point_in_polygon(x, y, outline) for h in holes for x, y in h)
+    min_web = min(_dist_to_ring(p, outline) for h in holes for p in h)
+    req(abs(span - (P.CENTER_DIST_HT - P.CENTER_DIST)) < 1e-6 and inside and min_web >= 1.5,
+        "motor slot %.1f..%.1f mm (travel %.1f mm), all slots inside the plate, min edge web %.1f mm"
+        % (P.CENTER_DIST, P.CENTER_DIST_HT, span, min_web))
+    # motor bell (r 14 mm, Y -9.5..12) vs axle, spur plane, motor foot and gussets
+    bell_r, bell_y = 14.0, (-9.5, 12.0)
+    axle_gap = P.CENTER_DIST - bell_r - P.AXLE_D / 2.0
+    spur_gap = P.SPUR_Y0 - bell_y[1]
+    foot_gap = min(c0[1], c1[1]) - bell_r - (P.CH_TOP + 4.0)
+    gusset_y = P.MOTOR_PLATE_Y[0] + 0.5                     # gussets brace the -Y face of the plate
+    req(axle_gap > 2.0 and spur_gap > 2.0 and foot_gap > 2.0 and gusset_y < bell_y[0],
+        "motor bell clears axle %.1f mm, spur plane %.1f mm, motor foot %.1f mm; gussets on the far side (Y <= %.1f)"
+        % (axle_gap, spur_gap, foot_gap, gusset_y))
+    # spur passes through the chassis gear well
+    tip_ht = P.MODULE * (P.SPUR_TEETH_HT + 2) / 2.0
+    gx0, gy0, gx1, gy1 = P.GEAR_SLOT
+    req(gx0 < P.REAR_AXLE_X - tip_ht - 1.0 and gx1 > P.REAR_AXLE_X + tip_ht + 1.0 and gy0 < P.SPUR_Y0 - 1.0
+        and gy1 > P.SPUR_Y0 + P.GEAR_WIDTH + 1.0, "48T spur clears the chassis gear well (X %.0f..%.0f)" % (gx0, gx1))
+    # controller: every module footprint sits inside the wall (SDF <= -wall - 0.5 mm)
+    inner = -(P.CTRL_WALL + 0.5)
+    sx, sy = P.CTRL_STICK
+    pw, ph = P.CTRL_STICK_PCB
+    cx, cy = P.TFT_C
+    bw, bh = P.TFT_BAY
+    probes = {"KY-023 PCB": [(sx + a * pw / 2, sy + b * ph / 2) for a in (-1, 1) for b in (-1, 1)],
+              "pot body": [(P.CTRL_POT[0] + 8.5 * math.cos(k), P.CTRL_POT[1] + 8.5 * math.sin(k)) for k in range(0, 7)],
+              "toggle": [(P.CTRL_TOGGLE[0] + 6.0 * math.cos(k), P.CTRL_TOGGLE[1] + 6.0 * math.sin(k)) for k in range(0, 7)],
+              "TFT bay rim": [(cx + a * (bw / 2 + 1.2), cy + b * (bh / 2 + 1.2)) for a in (-1, 1) for b in (-1, 1)],
+              "Nano": [(P.CTRL_NANO[0] + a * 22.5, P.CTRL_NANO[1] + b * 9.0) for a in (-1, 1) for b in (-1, 1)],
+              "Ra-02": [(P.CTRL_RA02[0] + a * 13.0, P.CTRL_RA02[1] + b * 13.0) for a in (-1, 1) for b in (-1, 1)]}
+    worst = {k: max(P.ctrl_sdf(x, y) for x, y in v) for k, v in probes.items()}
+    rim_vs_stick = (sx + pw / 2 < cx - bw / 2 - 1.2) or (sy + ph / 2 < cy - bh / 2 - 1.2)
+    (mn, mx) = mk.bbox(P.controller_bottom())
+    size = (mx[0] - mn[0], mx[1] - mn[1])
+    req(all(v <= inner for v in worst.values()) and rim_vs_stick and size[0] <= 190.0 and size[1] <= 126.0,
+        "controller %.0f x %.0f mm; module clearance to the wall: %s"
+        % (size[0], size[1], ", ".join("%s %.1f" % (k, -v - P.CTRL_WALL) for k, v in worst.items())))
+    msgs.append("INFO  Ackermann: kingpins +/-%.0f mm, wheelbase %.0f mm -> steering-arm angle %.1f deg"
+                % (P.KINGPIN_Y, P.FRONT_AXLE_X - P.REAR_AXLE_X, P.ACKERMANN_DEG))
+    return msgs, fails
+
+
+def _dist_to_ring(p, ring):
+    best = float("inf")
+    for i in range(len(ring)):
+        (x0, y0), (x1, y1) = ring[i], ring[(i + 1) % len(ring)]
+        dx, dy = x1 - x0, y1 - y0
+        t = max(0.0, min(1.0, ((p[0] - x0) * dx + (p[1] - y0) * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(p[0] - x0 - t * dx, p[1] - y0 - t * dy))
+    return best
+
+
+# --------------------------------------------------------------------------
+# Aerodynamic DoD metrics (hard failures)
+# --------------------------------------------------------------------------
+def _facets(tris):
+    for a, b, c in tris:
+        ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+        vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+        nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+        ln = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if ln > 0:
+            yield ln / 2.0, nx / ln, ny / ln, nz / ln, a, b, c
+
+
+def zbuffer_x(tris, cell=0.5):
+    """Front-most X of the mesh at every Y-Z cell centre (looking down -X)."""
+    us = [p[1] for t in tris for p in t]
+    vs = [p[2] for t in tris for p in t]
+    u0, v0 = min(us) - cell, min(vs) - cell
+    nu = int((max(us) - u0) / cell) + 2
+    nv = int((max(vs) - v0) / cell) + 2
+    buf = [-1e9] * (nu * nv)
+    for t in tris:
+        (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = t
+        det = (y1 - y0) * (z2 - z0) - (y2 - y0) * (z1 - z0)
+        if abs(det) < 1e-9:
+            continue
+        b = ((x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0)) / det        # X = x0 + b (y - y0) + c (z - z0)
+        c = ((y1 - y0) * (x2 - x0) - (y2 - y0) * (x1 - x0)) / det
+        pts = [((y - u0) / cell, (z - v0) / cell) for _x, y, z in t]
+        j0 = max(0, int(math.ceil(min(p[1] for p in pts) - 0.5)))
+        j1 = min(nv - 1, int(math.floor(max(p[1] for p in pts) - 0.5)))
+        edges = ((pts[0], pts[1]), (pts[1], pts[2]), (pts[2], pts[0]))
+        for j in range(j0, j1 + 1):
+            v = j + 0.5
+            xs = [pa + (v - qa) * (pb - pa) / (qb - qa) for (pa, qa), (pb, qb) in edges if (qa - v) * (qb - v) <= 0 and qa != qb]
+            if len(xs) < 2:
+                continue
+            i0 = max(0, int(math.ceil(min(xs) - 0.5)))
+            i1 = min(nu - 1, int(math.floor(max(xs) - 0.5)))
+            zc = v0 + v * cell
+            row = j * nu
+            for i in range(i0, i1 + 1):
+                d = x0 + b * (u0 + (i + 0.5) * cell - y0) + c * (zc - z0)
+                if d > buf[row + i]:
+                    buf[row + i] = d
+    return u0, v0, nu, nv, cell, buf
+
+
+def cd_proxy_windward(tris):
+    """Modified-Newtonian proxy with Newtonian shadowing: only the windward
+    facet area that the oncoming flow actually reaches counts (facets hidden
+    behind other surfaces - shut-line end caps, internal clips, brackets - are
+    in the shadow, Cp = 0).  Each facet is sampled at 4 points against a
+    Y-Z z-buffer of the whole mesh."""
+    u0, v0, nu, nv, cell, buf = zbuffer_x(tris)
+    num = den = 0.0
+    for area, nx, ny, nz, a, b, c in _facets(tris):
+        if nx <= 1e-6:
+            continue
+        cx, cy, cz = [(a[k] + b[k] + c[k]) / 3.0 for k in range(3)]
+        vis = 0
+        for px, py, pz in ((cx, cy, cz), ((cx + a[0]) / 2, (cy + a[1]) / 2, (cz + a[2]) / 2),
+                           ((cx + b[0]) / 2, (cy + b[1]) / 2, (cz + b[2]) / 2), ((cx + c[0]) / 2, (cy + c[1]) / 2, (cz + c[2]) / 2)):
+            i = int((py - u0) / cell)
+            j = int((pz - v0) / cell)
+            yc, zc = u0 + (i + 0.5) * cell, v0 + (j + 0.5) * cell
+            xp = px - (ny * (yc - py) + nz * (zc - pz)) / nx               # facet plane at the cell centre
+            if xp >= buf[j * nu + i] - 0.05:
+                vis += 1
+        f = vis / 4.0
+        num += area * f * nx ** 3
+        den += area * f * nx
+    return num / den, den
+
+
+def cd_proxy(tris):
+    """Modified-Newtonian frontal pressure proxy over every forward-facing
+    facet: sum(A nx^3) / sum(A nx).  A flat wall facing +X scores 1.0."""
+    num = den = 0.0
+    for area, nx, _ny, _nz, _a, _b, _c in _facets(tris):
+        if nx > 0:
+            num += area * nx ** 3
+            den += area * nx
+    return num / den, den
+
+
+def section_extent(tris, x):
+    """(ymin, ymax, zmin, zmax) of the mesh cut by the plane X = x."""
+    ys, zs = [], []
+    for tri in tris:
+        for i in range(3):
+            p, q = tri[i], tri[(i + 1) % 3]
+            if (p[0] - x) * (q[0] - x) < 0 or p[0] == x:
+                t = 0.0 if p[0] == q[0] else (x - p[0]) / (q[0] - p[0])
+                ys.append(p[1] + t * (q[1] - p[1]))
+                zs.append(p[2] + t * (q[2] - p[2]))
+    if not ys:
+        return None
+    return min(ys), max(ys), min(zs), max(zs)
+
+
+UPPER_HOOD_NZ = math.cos(math.radians(45.0))
+
+
+def hood_slope(tris):
+    """Area-weighted pitch angle atan(nx/nz) of the upper hood: forward-facing
+    facets within 45 deg of horizontal (the flanks below that are sides)."""
+    s = a_sum = 0.0
+    for area, nx, _ny, nz, _a, _b, _c in _facets(tris):
+        if nx > 0 and nz >= UPPER_HOOD_NZ:
+            s += area * math.degrees(math.atan2(nx, nz))
+            a_sum += area
+    return s / a_sum
+
+
+def centreline_slope(tris, x0, x1):
+    """Mean local slope (deg) of the nose top line, 1 mm steps."""
+    xs = P.stations(x0, x1, 1.0)
+    z = [section_extent(tris, x)[3] for x in xs]
+    return sum(math.degrees(math.atan2(z[i] - z[i + 1], xs[i + 1] - xs[i])) for i in range(len(z) - 1)) / (len(z) - 1)
+
+
+def diffuser_angle(tris):
+    """Area-weighted kick-up angle of the down- and rearward-facing ramp underside."""
+    s = a_sum = 0.0
+    for area, nx, _ny, nz, _a, _b, _c in _facets(tris):
+        if nz < -0.2 and nx < -0.02:
+            s += area * math.degrees(math.atan2(-nx, -nz))
+            a_sum += area
+    return s / a_sum
+
+
+def silhouette_area(tris, cell=0.5, axes=(1, 2)):
+    """Projected (shadow) area in mm^2 of a mesh on the plane of ``axes``
+    (default Y-Z = frontal area), scan-converted on a ``cell`` mm grid."""
+    ia, ib = axes
+    us = [p[ia] for t in tris for p in t]
+    vs = [p[ib] for t in tris for p in t]
+    u0, v0 = min(us) - cell, min(vs) - cell
+    nu = int((max(us) - u0) / cell) + 2
+    nv = int((max(vs) - v0) / cell) + 2
+    grid = bytearray(nu * nv)
+    for t in tris:
+        pts = [((p[ia] - u0) / cell, (p[ib] - v0) / cell) for p in t]
+        (a0, b0), (a1, b1), (a2, b2) = pts
+        if abs((a1 - a0) * (b2 - b0) - (a2 - a0) * (b1 - b0)) < 1e-9:
+            continue
+        j0 = max(0, int(math.ceil(min(b0, b1, b2) - 0.5)))
+        j1 = min(nv - 1, int(math.floor(max(b0, b1, b2) - 0.5)))
+        edges = ((pts[0], pts[1]), (pts[1], pts[2]), (pts[2], pts[0]))
+        for j in range(j0, j1 + 1):
+            v = j + 0.5
+            xs = []
+            for (pa, qa), (pb, qb) in edges:
+                if (qa - v) * (qb - v) <= 0 and qa != qb:
+                    xs.append(pa + (v - qa) * (pb - pa) / (qb - qa))
+            if len(xs) < 2:
+                continue
+            i0 = max(0, int(math.ceil(min(xs) - 0.5)))
+            i1 = min(nu - 1, int(math.floor(max(xs) - 0.5)))
+            if i1 >= i0:
+                grid[j * nu + i0: j * nu + i1 + 1] = b"\x01" * (i1 - i0 + 1)
+    return grid.count(1) * cell * cell
+
+
+def _crossings(tris, x):
+    """Points where mesh edges cross the plane X = x, as (y, z)."""
+    out = []
+    for tri in tris:
+        for i in range(3):
+            p, q = tri[i], tri[(i + 1) % 3]
+            if (p[0] - x) * (q[0] - x) < 0:
+                t = (x - p[0]) / (q[0] - p[0])
+                out.append((p[1] + t * (q[1] - p[1]), p[2] + t * (q[2] - p[2])))
+    return out
+
+
+def _ray_z(tris, x, y):
+    """Z of every intersection of the vertical line (x, y) with the mesh."""
+    out = []
+    for (ax, ay, az), (bx, by, bz), (cx, cy, cz) in tris:
+        d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(d) < 1e-12:
+            continue
+        l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d
+        l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d
+        l3 = 1.0 - l1 - l2
+        if min(l1, l2, l3) >= -1e-9:
+            out.append(l1 * az + l2 * bz + l3 * cz)
+    return out
+
+
+def tunnel_measure(keels, diffuser, x):
+    """Measured +Y Venturi tunnel at station x: (open width, roof Z, open area).
+    The width is the free span between keel / strake walls round each channel
+    probe; ahead of the diffuser the roof is the deck underside (Z 7), in the
+    diffuser it is the ramp underside found by a vertical ray."""
+    if x >= P.DIFFUSER_X[0]:
+        mesh, probes = keels + diffuser, (37.0,)
+    else:
+        mesh, probes = diffuser, (32.0, 44.5)
+    # only side-wall diagonals (cap-face edges at Z 4 / 7 would cross inside the solid)
+    ys = sorted(y for y, z in _crossings(mesh, x) if P.KEEL_Z + 0.02 < z < P.CH_Z0 - 0.02 and y > 0)
+    width, roof = 0.0, []
+    for py in probes:
+        lo, hi = max(y for y in ys if y < py), min(y for y in ys if y > py)
+        width += hi - lo
+        hits = [z for z in _ray_z(mesh, x, py) if z > P.KEEL_Z + 0.5]
+        roof.append(min(hits) if hits else P.CH_Z0)
+    rz = sum(roof) / len(roof)
+    return width, rz, width * rz
+
+
+def _assembly_dict():
+    return {label: (tris, mat) for label, tris, mat in P.assembly()}
+
+
+def aero_checks(max_dims, asm=None):
+    """Measure the assembled exterior aero meshes; return (rows, failures, info)."""
+    asm = asm or _assembly_dict()
+    nose, can = P.nose_splitter(), P.canopy()
+    pod_l, pod_r = P.side_pod_left(), P.side_pod_right()
+    body = nose + can + pod_l + pod_r
+    cd_body, a_body = cd_proxy_windward(body)
+    cd_nose, a_nose = cd_proxy_windward(nose)
+    cd_can, _ = cd_proxy_windward(can)
+    cd_raw, _ = cd_proxy(body)
+    nb = P.nose_body()
+    tip = section_extent(nb, 174.0)
+    tip_top = max(p[2] for t in nb for p in t if p[0] >= 172.0)
+    slope = hood_slope(nb)
+    w168 = section_extent(nb, 168.0)
+    w_max = max(section_extent(nb, x)[1] for x in P.stations(P.NOSE_X0 + 0.01, P.NOSE_X1 - 0.01, 1.0))
+    taper = w168[1] / w_max
+    diffuser = P.rear_diffuser()
+    diff = diffuser_angle(diffuser)
+    canopy_top = mk.bbox(can)[1][2]
+    car = [t for label, (tris, _m) in asm.items() if label != "glass" for t in tris]
+    (cmn, cmx) = mk.bbox(car)
+    height = cmx[2]
+    a_front = silhouette_area(car)
+    a_prev = P.PREVIOUS["a_front"]
+    red = 100.0 * (1.0 - a_front / a_prev)
+    # Venturi tunnels measured on the keel + diffuser meshes
+    keels = P.keels_front() + P.keels_rear()
+    t_in = tunnel_measure(keels, diffuser, P.TUNNEL_X[0] - 1.0)
+    t_th = tunnel_measure(keels, diffuser, P.TUNNEL_THROAT_X - 1.0)      # between 2 mm wall stations
+    t_en = tunnel_measure(keels, diffuser, -124.0)
+    t_ex = tunnel_measure(keels, diffuser, P.DIFFUSER_X[1] + 4.0)
+    low_body = min(mk.bbox(m)[0][2] for m in (P.chassis_front(), P.chassis_rear(), diffuser, pod_l, nose))
+    clear = [P.AXLE_Z - P.MODULE * (z + 2) / 2.0 for z in (P.SPUR_TEETH, P.SPUR_TEETH_HT)]
+    bx, by, bz = max_dims
+    rows = [
+        ("Cd_proxy body, windward (nose+canopy+pods)", "%.3f (was %.3f / %.3f)" % (cd_body, P.PREVIOUS["cd_body"], P.PRE_VARIANT_A["cd_body"]),
+         "<= 0.270", cd_body <= 0.270 and cd_body < P.PREVIOUS["cd_body"]),
+        ("Cd_proxy nose + splitter, windward", "%.3f (was %.3f / %.3f)" % (cd_nose, P.PREVIOUS["cd_nose"], P.PRE_VARIANT_A["cd_nose"]),
+         "<= 0.295", cd_nose <= 0.295),
+        ("  (canopy 11+11b alone, windward, info)", "%.3f" % cd_can, "-", None),
+        ("  (body, every facet incl. hidden, info)", "%.3f (was %.3f)" % (cd_raw, P.PREVIOUS["cd_body_all"]), "-", None),
+        ("Canopy roof max Z (unmanned teardrop)", "%.1f mm (was %.0f)" % (canopy_top, P.PREVIOUS["canopy_top"]), "<= 62.0", canopy_top <= 62.0 + 1e-6),
+        ("Overall car height", "%.1f mm (was %.0f)" % (height, P.PREVIOUS["height"]), "<= 68 (DoD 70)", height <= 68.0),
+        ("Frontal area A_front (silhouette)", "%.0f mm2 (was %.0f)" % (a_front, a_prev), "-", None),
+        ("A_front reduction vs tall cockpit + wing", "%.1f %%" % red, ">= 30 %", red >= 30.0),
+        ("Nose Z top at X = 174", "%.1f mm" % tip[3], "<= 16.0", tip[3] <= 16.0),
+        ("Nose tip Z top, X >= 172 (no splitter)", "%.1f mm" % tip_top, "<= 20.0", tip_top <= 20.0),
+        ("Upper hood mean slope (area-wtd, nz>=.71)", "%.1f deg" % slope, "<= 24.0", slope <= 24.0),
+        ("Nose half-width X=168 / max", "%.1f / %.1f = %.0f %%" % (w168[1], w_max, 100 * taper), "<= 75 %", taper <= 0.75),
+        ("Venturi tunnel width inlet/throat/entry", "%.1f / %.1f / %.1f mm" % (t_in[0], t_th[0], t_en[0]),
+         "throat narrowest", t_th[0] < min(t_in[0], t_en[0])),
+        ("Tunnel area inlet : throat (roof Z 7)", "%.0f : %.0f mm2 = %.2f" % (t_in[2], t_th[2], t_in[2] / t_th[2]), ">= 1.40", t_in[2] / t_th[2] >= 1.40),
+        ("Diffuser exit : throat area", "%.0f : %.0f mm2 = %.2f (roof Z %.1f)" % (t_ex[2], t_th[2], t_ex[2] / t_th[2], t_ex[1]),
+         ">= 2.50", t_ex[2] / t_th[2] >= 2.50),
+        ("Diffuser Venturi ramp angle", "%.1f deg" % diff, "10.0..16.5", 10.0 <= diff <= 16.5),
+        ("Keel / skirt / splitter low point Z", "%.1f mm" % low_body, ">= 4.0", low_body >= 4.0 - 1e-6),
+        ("Ground clearance 42T / 48T spur", "%.1f / %.1f mm" % tuple(clear), ">= 5.0 / 2.0", clear[0] >= 5.0 - 1e-9 and clear[1] >= 2.0 - 1e-9),
+        ("Largest STL (Neptune 4 envelope)", "%.1f x %.1f x %.1f" % (bx, by, bz), "<= 200x200x240",
+         bx <= 200.0 and by <= 200.0 and bz <= 240.0),
+    ]
+    fails = [r[0].strip() for r in rows if r[3] is False]
+    info = {"cd_body": cd_body, "cd_nose": cd_nose, "cd_raw": cd_raw, "height": height, "canopy_top": canopy_top, "a_front": a_front,
+            "a_reduction": red, "diffuser_deg": diff, "tunnel": (t_in, t_th, t_en, t_ex), "spur_clear": clear,
+            "length": cmx[0] - cmn[0], "width": cmx[1] - cmn[1]}
+    return rows, fails, info
+
+
+INTERNAL = ("chassis front", "chassis rear", "rear motor/axle mount", "pinion", "spur 42T", "bushings", "axle",
+            "knuckles", "tie rod + horn", "flap bracket", "motor", "motor band", "battery", "electronics", "sensors",
+            "switch")
+
+
+def packaging_checks(asm=None):
+    """Roof clearance over every internal component and the FPV camera view."""
+    asm = asm or _assembly_dict()
+    best = (float("inf"), None, None)
+    for label in INTERNAL:
+        for t in asm[label][0]:
+            for x, y, z in t:
+                if not (P.CANOPY_X0 <= x <= P.CANOPY_X1):
+                    continue
+                if abs(y) >= P.CANOPY_W(x) - P.CANOPY_TH or z <= P.CANOPY_Z0(x):
+                    continue
+                c = P.canopy_inner_z(x, y) - z
+                if c < best[0]:
+                    best = (c, label, (x, y, z))
+    x0, x1, hw, zt = P.BATTERY_BAY
+    grid = [(x, y) for x in P.stations(x0, x1, 2.0) for y in P.stations(-hw, hw, 2.0)]
+    bat = min(P.canopy_inner_z(x, y) for x, y in grid) - zt
+    elec = []
+    for cx, cy, hx, hy in ((P.NANO_C[0], P.NANO_C[1], 22.5, 9.0), (P.RA02_C[0], P.RA02_C[1], 13.0, 13.0)):
+        elec += [P.canopy_inner_z(x, y) for x in P.stations(cx - hx, cx + hx, 2.0) for y in P.stations(cy - hy, cy + hy, 2.0)]
+    ele = min(elec) - P.ELECTRONICS_TOP
+    # canopy-borne features (clips, tongues, camera cradle) vs non-chassis components, 0.5 mm margin
+    feats = [c for clip in P.canopy_clips() for c in (clip, mk.mirror(clip, "y"))] + [P.camera_cradle()]
+    hits = 0
+    # lens shroud: exact radial test (its bounding box spans the whole steering bay)
+    sx0, sx1 = P.CAM_SHROUD_X
+    for label in INTERNAL[3:]:
+        for t in asm[label][0]:
+            for x, y, z in t:
+                if sx0 - 0.5 < x < sx1 + 0.5:
+                    rr = math.hypot(y, z - P.CAM_LENS_Z) - P._shroud_r(min(max(x, sx0), sx1))
+                    if -0.5 < rr < P.CAM_SHROUD_WALL + 0.5 and z < P.canopy_outer_z(x, y):
+                        hits += 1
+    for f in feats:
+        (fx0, fy0, fz0), (fx1, fy1, fz1) = mk.bbox(f)
+        for label in INTERNAL[3:]:
+            for t in asm[label][0]:
+                for x, y, z in t:
+                    if fx0 - 0.5 < x < fx1 + 0.5 and fy0 - 0.5 < y < fy1 + 0.5 and fz0 - 0.5 < z < fz1 + 0.5:
+                        hits += 1
+    cradle = mk.bbox(P.camera_cradle())
+    horn_top = mk.bbox(P.servo_horn())[1][2]
+    # camera: no canopy / nose vertex inside the upper half view cone; hood sight line
+    lx, lz = P.CAM_LENS_FRONT_X, P.CAM_LENS_Z
+    blocked, s_max = 0, -1.0
+    for m in (P.canopy_hatch(), asm["nose"][0]):
+        for t in m:
+            for x, y, z in t:
+                if x <= lx + 0.5:
+                    continue
+                r = P._cam_view_r(x)
+                if z >= lz and y * y + (z - lz) ** 2 < (r - 0.05) ** 2:
+                    blocked += 1
+                if abs(y) <= 3.0 and z < lz:                     # below the axis: what bounds the road view
+                    s_max = max(s_max, (z - lz) / (x - lx))
+    dep = -math.degrees(math.atan(s_max))
+    road = lx + lz / -s_max - P.NOSE_X1 if s_max < 0 else float("inf")
+    head = (lz - P.CAM_HEAD / 2.0, lz + P.CAM_HEAD / 2.0)
+    rows = [
+        ("Roof clearance to internal components", "%.1f mm (closest: %s)" % (best[0], best[1]), ">= 1.0", best[0] >= 1.0),
+        ("Roof over 25 mm LiPo bay (Z <= %.0f)" % zt, "%.1f mm" % bat, ">= 10.0", bat >= 10.0),
+        ("Roof over Nano + Ra-02 25 mm envelope", "%.1f mm" % ele, ">= 5.0", ele >= 5.0),
+        ("Canopy clips / cradle vs components", "%d vertices in 0.5 mm margin" % hits, "0", hits == 0),
+        ("Camera head + cradle Z envelope", "%.1f..%.1f / %.1f..%.1f mm" % (head[0], head[1], cradle[0][2], cradle[1][2]),
+         "within 34..58", head[0] >= 34.0 and cradle[0][2] >= 34.0 and cradle[1][2] <= 58.0),
+        ("Cradle above MG90S horn", "%.1f mm" % (cradle[0][2] - horn_top), ">= 2.0", cradle[0][2] - horn_top >= 2.0),
+        ("Upper half view cone (11 deg) obstruction", "%d vertices" % blocked, "0", blocked == 0),
+        ("Look-down over cowl / hood (road view)", "%.1f deg -> road from %.0f mm ahead" % (dep, road), ">= 5 deg",
+         dep >= 5.0),
+    ]
+    fails = [r[0].strip() for r in rows if r[3] is False]
+    info = {"roof_clear": best[0], "roof_closest": best[1], "battery_roof": bat, "elec_roof": ele, "cam_dep": dep,
+            "cam_road": road, "cam_head": head, "cradle_z": (cradle[0][2], cradle[1][2])}
+    return rows, fails, info
+
+
+def _verts_in(tris, x0, x1, y0, y1, z0, z1):
+    return [p for t in tris for p in t if x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and z0 <= p[2] <= z1]
+
+
+def modularity_checks(asm=None):
+    """Tool-free covers: battery lift-out, snap / tongue clearances, beam strain, bolt count."""
+    asm = asm or _assembly_dict()
+    # 1) battery lift-out envelope with the canopy off: nothing above the bay
+    x0, x1, hw, _zt = P.BATTERY_BAY
+    skip = {"canopy hatch", "glass", "battery", "camera", "lens"}       # the 11b tail cover stays on
+    blockers = []
+    for label, (tris, _m) in asm.items():
+        if label in skip:
+            continue
+        for t in tris:
+            if (max(p[0] for p in t) > x0 and min(p[0] for p in t) < x1 and max(p[1] for p in t) > -hw and
+                    min(p[1] for p in t) < hw and max(p[2] for p in t) > P.CH_TOP + 0.05):
+                blockers.append(label)
+                break
+    # 2) snap clearances measured on the meshes
+    can, pod = P.canopy(), P.side_pod_left()
+    chassis = asm["chassis front"][0] + asm["chassis rear"][0]
+    gaps, engage, strains = [], [], []
+    stations = [(x, can, True, True) for x in P.CANOPY_REAR_CLIP_X] + \
+        [(x, can, False, False) for x in P.CANOPY_SIDE_CLIP_X] + [(x, pod, True, False) for x in P.POD_CLIP_X]
+    for x, mesh, outside, locking in stations:
+        wx0, wx1, wz0, wz1 = P.snap_window(x)
+        tip = _verts_in(mesh, wx0 - 1.0, wx1 + 1.0, P.RAIL_Y0 + 0.01, P.RAIL_Y1 - 0.01, wz0 - 2.0, wz1 + 2.0)
+        if outside:
+            beam = _verts_in(mesh, wx0, wx1, P.RAIL_Y1, P.RAIL_Y1 + 3.0, 13.0, 21.0)
+            gaps.append(min(p[1] for p in beam) - P.RAIL_Y1)
+            depth = P.RAIL_Y1 - min(p[1] for p in tip)
+        else:
+            beam = _verts_in(mesh, wx0, wx1, P.RAIL_Y0 - 3.0, P.RAIL_Y0, 13.0, 21.0)
+            gaps.append(P.RAIL_Y0 - max(p[1] for p in beam))
+            depth = max(p[1] for p in tip) - P.RAIL_Y0
+        gaps += [min(p[0] for p in tip) - wx0, wx1 - max(p[0] for p in tip)]
+        if locking:
+            gaps.append(wz1 - max(p[2] for p in tip))
+        engage.append(depth)
+        top = P.SNAP_ATTACH_Z[0] if mesh is can else P.pod_lip_z(x, P.RAIL_Y1 + 1.0) - 1.1
+        L = top - (wz0 + wz1) / 2.0
+        strains.append(100.0 * 1.5 * P.SNAP_BEAM_T * depth / (L * L))
+    # tongue vs keeper (Z under the hood, X against the back wall)
+    ky0, ky1 = P.KEEPER_Y
+    tongue = _verts_in(can, 40.0, 63.0, ky0 + 0.01, ky1 - 0.01, P.RAIL_TOP - 0.01, P.RAIL_TOP + 4.0)
+    keeper = _verts_in(chassis, 48.0, 63.0, ky0 - 0.01, ky1 + 0.01, P.RAIL_TOP - 0.01, P.RAIL_TOP + 8.0)
+    roof = min(p[2] for p in keeper if p[2] > P.RAIL_TOP + 0.5 and p[0] < P.TONGUE_X[1] - 3.0)
+    wall = min(p[0] for p in keeper if p[2] < roof - 0.1 and p[0] > P.TONGUE_X[0] + 3.0)
+    gaps += [roof - max(p[2] for p in tongue), wall - max(p[0] for p in tongue)]
+    n_now = sum(n for _j, _h, n in P.FASTENERS)
+    covers_now = sum(n for j, _h, n in P.FASTENERS if j.startswith(("11", "12")))
+    hatch_x = (P.CANOPY_SPLIT_X, P.CANOPY_X1)
+    prev = P.FASTENERS_PREVIOUS
+    rows = [
+        ("Battery lift-out envelope (canopy off)", "%d blocking parts" % len(blockers) + (" (%s)" % ", ".join(blockers) if blockers else ""),
+         "0", not blockers),
+        ("Snap / tongue clearances (%d faces)" % len(gaps), "%.2f .. %.2f mm" % (min(gaps), max(gaps)), "0.20 .. 0.45",
+         min(gaps) >= 0.20 - 1e-6 and max(gaps) <= 0.45 + 1e-6),
+        ("Barb engagement in rail windows", "%.2f .. %.2f mm" % (min(engage), max(engage)), ">= 0.60", min(engage) >= 0.60 - 1e-6),
+        ("Cantilever peak strain 1.5*t*y/L^2", "%.2f %% (max)" % max(strains), "<= 2.0 % (PLA)", max(strains) <= 2.0),
+        ("Snap clips: 11b locking / 11+11b detent / pods", "%d / %d / %d" % (2 * len(P.CANOPY_REAR_CLIP_X), 2 * len(P.CANOPY_SIDE_CLIP_X),
+                                                                   2 * len(P.POD_CLIP_X)), "-", None),
+        ("Battery hatch 11 span vs LiPo bay", "X %.0f..%.0f covers %.0f..%.0f" % (hatch_x + (x0, x1)), "covers bay",
+         hatch_x[0] <= x0 - 3.0 and hatch_x[1] >= x1),
+        ("Screws on covers 11 / 11b / 12", "%d (was %d)" % (covers_now, prev["covers_11_12"]), "0", covers_now == 0),
+        ("Structural M3 bolts, whole car", "%d (was %d, -%.0f %%)" % (n_now, prev["total"], 100.0 * (1 - n_now / prev["total"])),
+         "< previous", n_now < prev["total"]),
+    ]
+    fails = [r[0].strip() for r in rows if r[3] is False]
+    info = {"gaps": (min(gaps), max(gaps)), "engage": (min(engage), max(engage)), "strain": max(strains),
+            "bolts": (prev["total"], n_now), "covers": (prev["covers_11_12"], covers_now), "blockers": blockers}
+    return rows, fails, info
+
+
+# --------------------------------------------------------------------------
+# Variant A: sealed nose, hidden switch, boxed steering, tight camera port
+# --------------------------------------------------------------------------
+def _basis(v):
+    """Orthonormal (ex = v, ey, ez) for a parallel view from direction v."""
+    ex = mk_norm(v)
+    up = (0.0, 0.0, 1.0) if abs(ex[2]) < 0.95 else (1.0, 0.0, 0.0)
+    ey = mk_norm((up[1] * ex[2] - up[2] * ex[1], up[2] * ex[0] - up[0] * ex[2], up[0] * ex[1] - up[1] * ex[0]))
+    ez = (ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0])
+    return ex, ey, ez
+
+
+def mk_norm(v):
+    ln = math.sqrt(sum(c * c for c in v))
+    return tuple(c / ln for c in v)
+
+
+def visible_vertices(targets, occluders, dirs, cell=0.4, found=None):
+    """Number of target vertices that an orthographic viewer looking from each
+    direction in ``dirs`` can see past the occluder meshes (z-buffer)."""
+    pts = list({p for t in targets for p in t})
+    # bounding spheres: cull occluders cheaply per view direction
+    tx0 = [min(p[k] for p in pts) for k in range(3)]
+    tx1 = [max(p[k] for p in pts) for k in range(3)]
+    tc = [(tx0[k] + tx1[k]) / 2.0 for k in range(3)]
+    tr = math.sqrt(sum((tx1[k] - tx0[k]) ** 2 for k in range(3))) / 2.0 + 1.0
+    spheres = []
+    for t in occluders:
+        cx = (t[0][0] + t[1][0] + t[2][0]) / 3.0
+        cy = (t[0][1] + t[1][1] + t[2][1]) / 3.0
+        cz = (t[0][2] + t[1][2] + t[2][2]) / 3.0
+        r = max(math.sqrt((p[0] - cx) ** 2 + (p[1] - cy) ** 2 + (p[2] - cz) ** 2) for p in t)
+        spheres.append((cx - tc[0], cy - tc[1], cz - tc[2], r + tr, t))
+    hits = 0
+    for v in dirs:
+        ex, ey, ez = _basis(v)
+        pr = lambda p: (p[0] * ex[0] + p[1] * ex[1] + p[2] * ex[2], p[0] * ey[0] + p[1] * ey[1] + p[2] * ey[2],
+                        p[0] * ez[0] + p[1] * ez[1] + p[2] * ez[2])
+        tp = [pr(p) for p in pts]
+        y0, y1 = min(p[1] for p in tp) - 1.0, max(p[1] for p in tp) + 1.0
+        z0, z1 = min(p[2] for p in tp) - 1.0, max(p[2] for p in tp) + 1.0
+        xmin = min(p[0] for p in tp)
+        occ = []
+        for dx, dy, dz, rr, t in spheres:
+            a = dx * ex[0] + dy * ex[1] + dz * ex[2]
+            if a < -rr:                                                  # wholly behind the targets
+                continue
+            b = dx * ey[0] + dy * ey[1] + dz * ey[2]
+            c = dx * ez[0] + dy * ez[1] + dz * ez[2]
+            if b * b + c * c > rr * rr:                                  # off the target window
+                continue
+            q = [pr(p) for p in t]
+            if max(p[0] for p in q) < xmin or max(p[1] for p in q) < y0 or min(p[1] for p in q) > y1 or                     max(p[2] for p in q) < z0 or min(p[2] for p in q) > z1:
+                continue
+            occ.append(q)
+        # frame the z-buffer on the target window
+        occ += [((-1e6, y0, z0), (-1e6, y1, z0), (-1e6, y1, z1)), ((-1e6, y0, z0), (-1e6, y1, z1), (-1e6, y0, z1))]
+        u0, w0, nu, nv, c, buf = zbuffer_x(occ, cell)
+        for k, (x, y, z) in enumerate(tp):
+            i, j = int((y - u0) / c), int((z - w0) / c)
+            if not (0 <= i < nu and 0 <= j < nv) or x > buf[j * nu + i] + 0.05:
+                hits += 1
+                if found is not None:
+                    found.append((v, pts[k]))
+    return hits
+
+
+def _sd_box_z(d2, z, z0, z1):
+    dz = max(z0 - z, z - z1)
+    if d2 <= 0 and dz <= 0:
+        return max(d2, dz)
+    return math.hypot(max(d2, 0.0), max(dz, 0.0))
+
+
+def _sd_cyl_y(x, y, z, zc, r, y0, y1):
+    rad = math.hypot(x, z - zc) - r
+    ax = max(y0 - y, y - y1)
+    if rad <= 0 and ax <= 0:
+        return max(rad, ax)
+    return math.hypot(max(rad, 0.0), max(ax, 0.0))
+
+
+def steering_sweep_clearance(meshes, lock=20.0, step=2.5):
+    """Min distance from the surfaces of ``meshes`` to the steered knuckle
+    (body, stub axle, steering arm) and wheel + tyre over +/-lock degrees.
+    Vertices first; faces near the sweep are then sampled every 1.5 mm."""
+    zc = P.AXLE_Z - P.CH_TOP
+    arm_end = (-P.STEER_ARM, -P.STEER_ARM * math.tan(math.radians(P.ACKERMANN_DEG)))
+    R = P.WHEEL_OD / 2.0 + 1.6
+    w0, w1 = P.TRACK_HALF - P.KINGPIN_Y, P.TRACK_HALF - P.KINGPIN_Y + P.WHEEL_W
+    angs = [math.radians(-lock + k * step) for k in range(int(round(2 * lock / step)) + 1)]
+    rot = [(math.cos(a), math.sin(a)) for a in angs]
+    cache = {}
+
+    def dist(p):
+        r = cache.get(p)
+        if r is not None:
+            return r
+        x, y, z = p
+        best = (float("inf"), "")
+        s = 1.0 if y > 0 else -1.0
+        dx, dy = x - P.FRONT_AXLE_X, s * y - P.KINGPIN_Y               # left-side frame (mirror the right)
+        lz = z - P.CH_TOP
+        for ca, sa in rot:
+            lx, ly = ca * dx + sa * dy, -sa * dx + ca * dy
+            if abs(lx) > 40.0 or ly < -25.0 or ly > 60.0:
+                continue
+            for dd, name in (
+                (_sd_box_z(P._sd_rrect(lx, ly, (0.0, 0.0), (6.0, 6.0), 2.5), lz, 0.0, 22.0), "knuckle"),
+                (_sd_cyl_y(lx, ly, lz, zc, 5.0, 5.0, 18.5), "stub base"),
+                (_sd_cyl_y(lx, ly, lz, zc, 3.25, 18.5, 43.5), "stub axle"),
+                (_sd_box_z(P._sd_capsule(lx, ly, (-8.0, 0.0), arm_end, 5.0), lz, 17.0, 22.0), "steering arm"),
+                (_sd_cyl_y(lx, ly, lz, zc, R, w0, w1), "wheel + tyre"),
+            ):
+                if dd < best[0]:
+                    best = (dd, name)
+        cache[p] = best
+        return best
+
+    best = (float("inf"), "")
+    for m in meshes:
+        for t in m:
+            if not any(60.0 < p[0] < 150.0 and abs(p[1]) > 20.0 for p in t):
+                continue
+            dv = [dist(p) for p in t]
+            for d in dv:
+                if d[0] < best[0]:
+                    best = d
+            e = max(math.dist(t[i], t[(i + 1) % 3]) for i in range(3))
+            if e <= 1.5 or min(d[0] for d in dv) > e + 3.0:               # face cannot dip closer than its vertices
+                continue
+            n = int(math.ceil(e / 1.5))
+            for i in range(n + 1):
+                for j in range(n + 1 - i):
+                    u, v = i / n, j / n
+                    w = 1.0 - u - v
+                    d = dist(tuple(u * t[0][k] + v * t[1][k] + w * t[2][k] for k in range(3)))
+                    if d[0] < best[0]:
+                        best = d
+    return best
+
+
+def variant_a_checks(asm=None):
+    asm = asm or _assembly_dict()
+    rows = []
+    nb = P.nose_body()
+    hatch = P.canopy_hatch()
+    # 1) shut line + contour continuity 10 / 11
+    gap = min(p[0] for t in nb for p in t) - max(p[0] for t in hatch for p in t)
+    dev = 0.0
+    w, h, z0 = P._canopy_dims(P.CANOPY_X1)
+    for k in range(41):
+        t = math.pi / 2 * k / 40.0
+        y, z = P._se_point(w, h, t, P.canopy_n(P.CANOPY_X1), z0)
+        dev = max(dev, abs(P.nose_skin_z(P.NOSE_X0, y) - z) if y < w - 0.05 else 0.0)
+    rows.append(("10 / 11 shut line (X %.1f)" % P.CANOPY_X1, "%.2f mm gap, contour dev %.2f mm" % (gap, dev), "0.30 / <= 0.30",
+                 abs(gap - 0.30) < 0.02 and dev <= 0.30))
+    # 2) exterior visibility (orthographic z-buffer)
+    occ_base = [t for lb, (tris, _m) in asm.items() if lb not in ("glass", "lens", "switch") for t in tris]
+    sw = P.switch_v156()
+    dirs17 = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (0, 1) if (a, b, c) != (0, 0, 0)]
+    vis_sw = visible_vertices(sw, occ_base + P.switch_body_v156(), dirs17)     # the body self-shadows its lever
+    rows.append(("V-156-1C25 hidden (17 view dirs, none below)", "%d visible vertices" % vis_sw, "0", vis_sw == 0))
+    steer = asm["tie rod + horn"][0]
+    occ = [t for lb, (tris, _m) in asm.items() if lb not in ("glass", "lens", "tie rod + horn") for t in tris]
+    dirs9 = [(0, 0, 1)] + [(sx, sy * 1.18, 0.78) for sx in (-1, 1) for sy in (-1, 1)] + [(sx, sy, 0.36) for sx in (-1, 1) for sy in (-1, 1)]
+    vis_st = visible_vertices(steer, occ, dirs9)
+    rows.append(("MG90S horn + tie rod hidden (top + 8x 3/4)", "%d visible vertices" % vis_st, "0", vis_st == 0))
+    # 3) steering sweep vs the new skirts / nose / switch
+    clr, what = steering_sweep_clearance([P.canopy_hatch(shroud=False), nb, sw, P.switch_pad()])
+    rows.append(("+/-20 deg steering sweep vs 10 / 11 + skirts", "%.1f mm (closest: %s)" % (clr, what), ">= 1.0", clr >= 1.0))
+    # 4) HC-SR04 + V-156 inside the sealed nose
+    worst = (float("inf"), "")
+    for name, m in (("HC-SR04 PCB", P.hcsr04_board()), ("transducer cans", P.hcsr04_cans()), ("V-156-1C25", sw)):
+        for t in m:
+            for x, y, z in t:
+                if x >= P.NOSE_X0:
+                    zi = P.nose_skin_z(x, y, P.NOSE_TH)
+                else:
+                    zi = P.canopy_inner_z(x, y) if abs(y) < P.CANOPY_W(x) - P.CANOPY_TH else P.CH_Z0
+                if name == "transducer cans":
+                    continue                                           # the cans pass through the eye bores by design
+                if zi - z < worst[0]:
+                    worst = (zi - z, name)
+    rows.append(("HC-SR04 PCB / V-156 to inner skin", "%.1f mm (closest: %s)" % worst, ">= 0.5", worst[0] >= 0.5))
+    rec, proud = P.eye_bezel_step()
+    rows.append(("HC-SR04 eye: bezel vs skin step", "%.1f recess / %.1f proud mm (axis +%.0f deg)" % (rec, proud, P.EYE_TILT),
+                 "<= 4.5", max(rec, proud) <= 4.5))
+    pre = P.nub_gap()
+    strain = 100.0 * 1.5 * P.FLEX_T * (pre + 0.5) / P.FLEX_LEN ** 2
+    rows.append(("Flex-lip panel: roller pre-travel / strain", "%.1f mm / %.2f %% at %.1f mm push" % (pre, strain, pre + 0.5), "<= 2.0 %",
+                 strain <= 2.0 and 0.2 <= pre <= 1.0))
+    # 5) windshield lens port: recessed hood, nothing of the bay visible through it
+    sh = P.camera_shroud()
+    rim = [p for t in sh for p in t if abs(math.hypot(p[1], p[2] - P.CAM_LENS_Z) - P._shroud_r(p[0])) < 0.02 and
+           p[2] >= P.canopy_outer_z(p[0], p[1]) - 0.05]
+    wy = max(p[1] for p in rim) - min(p[1] for p in rim)
+    x15 = P.CAM_LENS_FRONT_X + (7.5 - P.CAM_SHROUD_CLR - P.CAM_VIEW_R0) / math.tan(math.radians(P.CAM_VIEW_HALF_ANGLE))
+    dirs_port = [(1.0, 0.0, 0.10), (1.0, 0.0, 0.35), (1.0, 0.3, 0.2), (1.0, -0.3, 0.2), (1.0, 0.6, 0.45), (1.0, -0.6, 0.45),
+                 (0.6, 0.0, 1.0)]
+    vis_port = 0
+    for lb in ("tie rod + horn", "electronics", "chassis front"):            # yellow / blue / grey bay parts
+        bay = [t for t in asm[lb][0] if all(abs(p[1]) < 30.0 and 60.0 < p[0] < 115.0 and p[2] > P.CH_TOP + 1.0 for p in t)]
+        occ_port = [t for lb2, (tris, _m) in asm.items() if lb2 not in ("glass", "lens", lb) for t in tris]
+        vis_port += visible_vertices(bay, occ_port, dirs_port) if bay else 0
+    recess = max(rim, key=lambda p: abs(p[1]))[0] - x15                     # side lip of the mouth to the dia 15 station
+    rows.append(("Lens port (mouth %.1f mm): bay seen, 7 views" % wy, "%d vertices; D15 bezel %.1f mm deep"
+                 % (vis_port, recess), "0", vis_port == 0))
+    fails = [r[0].strip() for r in rows if r[3] is False]
+    info = {"shut": gap, "contour_dev": dev, "vis_switch": vis_sw, "vis_steer": vis_st, "sweep": (clr, what),
+            "inside": worst, "eye_step": (rec, proud), "flex": (pre, strain), "port": (vis_port, recess, wy)}
+    return rows, fails, info
+
+
+def flap_checks():
+    """Kamm flap: flush in cruise, clears the canopy tail through full travel."""
+    rows = []
+    gap0 = P.CANOPY_X0 - mk.bbox(P.flap_posed(0.0))[1][0]
+    gapm = P.CANOPY_X0 - mk.bbox(P.flap_posed(P.FLAP_MAX_DEG))[1][0]
+    te0 = mk.bbox([t for t in P.flap_posed(0.0) if min(p[0] for p in t) < P.FLAP_TE_X + 0.5])[1][2]
+    tem = mk.bbox([t for t in P.flap_posed(P.FLAP_MAX_DEG) if min(p[0] for p in t) < P.FLAP_TE_X + 3.0])[1][2]
+    rows.append(("Kamm flap gap to canopy tail 0 / %.0f deg" % P.FLAP_MAX_DEG, "%.2f / %.2f mm" % (gap0, gapm), ">= 0.3", min(gap0, gapm) >= 0.3))
+    rows.append(("Kamm flap trailing-edge lift at %.0f deg" % P.FLAP_MAX_DEG, "+%.1f mm" % (tem - te0), "-", None))
+    fails = [r[0].strip() for r in rows if r[3] is False]
+    return rows, fails
+
+
+def run_all_checks(max_dims):
+    asm = _assembly_dict()
+    msgs, dfails = design_checks()
+    arows, afails, ainfo = aero_checks(max_dims, asm)
+    prow, pfails, pinfo = packaging_checks(asm)
+    frows, ffails = flap_checks()
+    mrows, mfails, minfo = modularity_checks(asm)
+    vrows, vfails, vinfo = variant_a_checks(asm)
+    return {"design": (msgs, dfails), "aero": (arows + frows, afails + ffails, ainfo), "variant": (vrows, vfails, vinfo),
+            "packaging": (prow, pfails, pinfo), "modularity": (mrows, mfails, minfo)}
+
+
+def export_and_verify(write=True):
+    """Build, write (optional), read back and verify every STL.  Returns (rows, failures)."""
+    lim = P.BED_LIMIT
+    failures, rows = [], []
+    if write:
+        os.makedirs(OUT_DIR, exist_ok=True)
+        keep = {f for f, _t, _m, _b in P.PARTS}
+        for f in os.listdir(OUT_DIR):                 # drop STLs of retired parts (wing, pylons)
+            if f.endswith(".stl") and f not in keep:
+                os.remove(os.path.join(OUT_DIR, f))
+    for fname, title, _mat, build in P.PARTS:
+        path = os.path.join(OUT_DIR, fname)
+        if write:
+            mk.write_stl(path, mk.place_on_bed(build()), title)
+        back = mk.read_stl(path)                     # verify what is actually on disk
+        r = mk.mesh_report(back)
+        sx, sy, sz = r["size"]
+        mxx, mxy, mxz = r["max"]
+        problems = []
+        if r["triangles"] <= 0:
+            problems.append("no triangles")
+        if not r["finite"]:
+            problems.append("NaN/Inf coordinates")
+        if not r["volume"] > 0:
+            problems.append("non-positive volume %.3f" % r["volume"])
+        if r["degenerate"]:
+            problems.append("%d degenerate facets" % r["degenerate"])
+        if r["open_edges"]:
+            problems.append("%d open edges" % r["open_edges"])
+        if min(r["min"]) < -1e-3:
+            problems.append("below bed origin")
+        if not (mxx <= lim[0] and mxy <= lim[1] and mxz <= lim[2]):
+            problems.append("exceeds %gx%gx%g envelope (%.1f x %.1f x %.1f)" % (lim + (mxx, mxy, mxz)))
+        if problems:
+            failures.append((fname, problems))
+        rows.append((fname, r["triangles"], sx, sy, sz, r["volume"] / 1000.0, os.path.getsize(path), problems))
+    return rows, failures
+
+
+def _print_table(title, rows):
+    print("\n" + title)
+    print("  %-44s %-40s %-16s %s" % ("metric", "measured", "target", "result"))
+    for name, val, target, ok in rows:
+        print("  %-44s %-40s %-16s %s" % (name, val, target, "-" if ok is None else ("PASS" if ok else "FAIL")))
+
+
+def main():
+    t0 = time.time()
+    lim = P.BED_LIMIT
+    rows, failures = export_and_verify(write=True)
+    w = max(len(r[0]) for r in rows)
+    print("fpv-supercar STL export  ->  %s" % os.path.relpath(OUT_DIR, os.getcwd()))
+    print("Elegoo Neptune 4 envelope check: every part must fit %g x %g x %g mm\n" % lim)
+    print("%-*s %8s %26s %9s %9s  %s" % (w, "file", "tris", "size X x Y x Z (mm)", "vol cm3", "bytes", "checks"))
+    for fname, n, sx, sy, sz, vol, size, problems in rows:
+        dims = "%6.1f x %6.1f x %6.1f" % (sx, sy, sz)
+        print("%-*s %8d %26s %9.1f %9d  %s" % (w, fname, n, dims, vol, size, "FAIL: " + "; ".join(problems) if problems else "OK"))
+    max_dims = tuple(max(r[k] for r in rows) for k in (2, 3, 4))
+    res = run_all_checks(max_dims)
+    msgs, dfails = res["design"]
+    print("\nDrivetrain / layout checks")
+    for m in msgs + dfails:
+        print("  " + m)
+    _print_table("Aerodynamic + ground-effect DoD metrics", res["aero"][0])
+    _print_table("Packaging + FPV camera", res["packaging"][0])
+    _print_table("Modularity: tool-free snap-fit covers", res["modularity"][0])
+    _print_table("Variant A: sealed nose, hidden switch, boxed steering, lens port", res["variant"][0])
+    dt = time.time() - t0
+    print("\n%d parts, %d triangles, %.2f s" % (len(rows), sum(r[1] for r in rows), dt))
+    for f in dfails:
+        failures.append(("design", [f]))
+    for key in ("aero", "packaging", "modularity", "variant"):
+        for f in res[key][1]:
+            failures.append((key, [f]))
+    if failures:
+        print("\nVERIFICATION FAILED:")
+        for fname, problems in failures:
+            print("  %s: %s" % (fname, "; ".join(problems)))
+        return 1
+    print("All checks passed: STLs finite, positive volume, watertight, <= %g x %g x %g mm; gear clearance, "
+          "aero / ground-effect, packaging and snap-fit modularity DoD met." % lim)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

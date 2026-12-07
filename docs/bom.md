@@ -17,14 +17,14 @@ This build is designed as a **modular two-stage constructor**:
 | Motor Controller (ESC) | 30 A Brushless ESC (e.g., Nuvoton MS51 / SimonK) | 1 | Forward + brake; configured with soft-start ramp in firmware |
 | 5 V Power Regulator | External `5V UBEC` (e.g., 3 A switching UBEC) | 1 | Powers Nano, servos, and sensors cleanly from 2S/3S LiPo |
 | Steering Servo | `TowerPro MG90S` (metal gear micro servo) | 1 | Front Ackermann steering linkage |
-| Active Aero Servo | `SG90` (9 g micro servo) | 1 | Actuates the rear GT wing (downforce & air-brake) |
-| Ultrasonic Sensor | `HC-SR04` | 1 | Front obstacle slow-down and stop assist |
-| Bumper Limit Switch | `V-156-1C25` micro-switch | 1 | Front impact emergency throttle cut (`COM` -> `GND`, `NO` -> `D4`) |
+| Active Aero Servo | `SG90` (9 g micro servo) | 1 | Actuates the flush active Kamm-tail aero flap (downforce & air-brake) |
+| Ultrasonic Sensor | `HC-SR04` | 1 | Flush nose-mounted front obstacle slow-down and stop assist (20° upward cant) |
+| Bumper Limit Switch | `V-156-1C25` micro-switch | 1 | Hidden behind the front flex-lip bumper (`COM` → `GND`, `NO` → `D4`) for emergency throttle cut |
 | Lighting LEDs | 5 mm White LEDs (×2) + Red LED (×1) + 220 Ω resistors | 3 | Headlights (`A0`) and brake/status light (`A1`) |
 | Level Shifting Resistors | 1 kΩ + 2 kΩ (or 2.2 kΩ + 3.3 kΩ) × 4 channels | 8 | Protects 3.3 V `Ra-02` SPI inputs (`MOSI`, `SCK`, `NSS`, `RST`) from 5 V Nano |
 | Battery (Car) | 2S (7.4 V) or 3S (11.1 V) 1500–2200 mAh LiPo (`XT60`) | 1 | Use 2S for safer PLA gear life; 3S for maximum speed |
 | Optional Temp Sensor | `DHT22` (AM2302) | 1 | Disabled by default (`USE_DHT22 0` in `firmware/car/config.h`) |
-| Optional FPV Camera | `OV7670` (mockup/placeholder) or `ESP32-CAM` / 5.8 GHz AIO | 1 | Front nose includes modular mount; `ESP32-CAM` enables live Wi-Fi FPV |
+| Optional FPV Camera | 24-pin FPC Camera Head (`OV2640` / FPC `OV7670`) + `ESP32-CAM` | 1 | Camera lens seats in the shielded windshield port; Stage 2 `ESP32-CAM` board mounts flat on the electronics deck |
 
 > **Power Bank Note:** A standard USB power bank (even 100–200 W USB-C PD) is ideal for **bench testing** and **powering the handheld controller**, but is **not suitable for driving the brushless car** on the road due to weight/size and 3 A USB over-current cutoff during motor startup spikes.
 
@@ -38,7 +38,7 @@ This build is designed as a **modular two-stage constructor**:
 | Radio Module | Ai-Thinker LoRa `Ra-02` (SX1278, 433 MHz) + Antenna | 1 | Must match car frequency (433.92 MHz) & have antenna connected |
 | Joystick Module | Dual-axis analog joystick (`KY-023`) with push button | 1 | Y = throttle, X = steering, Push = headlights / spoiler / assist gestures |
 | Speed-Limit Dial | 10 kΩ linear rotary potentiometer | 1 | Smoothly caps power from 30 % (`ECO`) to 100 % (`RACE`) |
-| Display (Pick One) | `0.96" SSD1306 I2C OLED` (default), `1.8" ST7735 SPI TFT`, or `5461AS` 7-seg | 1 | See [wiring.md](wiring.md) for pin maps (`5461AS` supports 4-digit w/ `74HC595` or 3-digit direct) |
+| Display (Stage 1 / Pick One) | `0.96" SSD1306 I2C OLED` (default), `1.8" ST7735 SPI TFT`, or `5461AS` 7-seg | 1 | Uses snap-fit `18_controller_display_bezel.stl`; see [wiring.md](wiring.md) for pin maps (`5461AS` supports 4-digit w/ `74HC595` or 3-digit direct) |
 | Level Shifting Resistors | 1 kΩ + 2 kΩ (or 2.2 kΩ + 3.3 kΩ) × 4 channels | 8 | For 3.3 V `Ra-02` protection |
 | Controller Power | 5 V USB Power Bank or USB cable | 1 | Powers Nano + display + LoRa cleanly |
 
@@ -48,9 +48,9 @@ This build is designed as a **modular two-stage constructor**:
 
 | Item | Specification | Qty | Purpose |
 |---|---|---|---|
-| Filament | **PLA** (all parts fit inside `200 × 200 mm` — tested for Elegoo Neptune 4) | ~350–450 g | Print gears, motor mount, and knuckles with 4+ walls & 50 %+ infill |
+| Filament | **PLA** (23 parts packed into 7 Elegoo Neptune 4 plates, all ≤ `184 × 124 × 50.4 mm`) | ~788 g | **Car:** `641.83 g` PLA (5 plates); **Controller:** `145.51 g` PLA (2 plates). Tuned profiles in [cad/profiles/](../cad/profiles/) |
 | Tire Grip Material | Wide rubber bands, bicycle inner tube strip, or large heat-shrink tubing | 4 strips | Essential on smooth floors so PLA wheel rims do not spin out |
-| Fasteners | M3 × 8 mm, M3 × 12 mm, M3 × 20 mm screws + M3 nuts | ~30 | Chassis splice, motor mount, steering linkage, aero shell, controller box |
+| Fasteners | M3 × 8 mm, M3 × 12 mm, M3 × 20 mm screws + M3 nuts | 30 | High-stress joints use M3 bolts; service covers (`11` / `11b` / `12`) use tool-free snap-fits |
 | Pinion Lock | M3 grub/set screw (`A2212`) or M5 nut (`RS2205`) | 1 | Locks pinion gear to motor shaft |
 | Wiring | Dupont jumper wires (M-F / F-F), silicone battery wire, `XT60` plug | 1 set | Signal and power harness |
 
@@ -62,5 +62,5 @@ This build is designed as a **modular two-stage constructor**:
 |---|---|---|
 | `608zz` ball bearings (8 × 22 × 7 mm) × 2 | `05a_bushing_608_printable.stl` | Dramatically reduces axle friction, eliminates PLA heat buildup at 35+ km/h |
 | 8 mm steel axle rod (cut to ~125 mm) | `05b_rear_axle_shaft.stl` | Supports high-torque `RS2205 2300KV` + 3S LiPo without torsion flex |
-| `ESP32-CAM` (OV2640) or 5.8 GHz VTX cam | `OV7670` placeholder | Live low-latency FPV video stream |
+| `ESP32-CAM` (OV2640) + `ESP32` & `3.5" 320×480 SPI TFT` | Stage 1 OLED/TFT + `18_controller_display_bezel` | Live low-latency Wi-Fi FPV video on controller's native 3.5" TFT bay (unibody window fits `3.5"` panel directly) |
 | `74HC595` shift register (if using 4-digit `5461AS`) | Direct 3-digit wiring | Unlocks all 4 digits on `5461AS` while keeping `D2` DIO0 and `D3` button |

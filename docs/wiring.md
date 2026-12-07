@@ -18,13 +18,13 @@ flowchart LR
 
     UBEC -->|Clean 5V + GND| NANO["Arduino Nano (Car)<br/>5V / GND"]
     UBEC -->|5V + GND| MG90S["MG90S Steering Servo"]
-    UBEC -->|5V + GND| SG90["SG90 Spoiler Servo"]
+    UBEC -->|5V + GND| SG90["SG90 Kamm-Flap Servo"]
 
     NANO -->|D3 PWM| ESC
     NANO -->|D5 PWM| MG90S
     NANO -->|D6 PWM| SG90
-    NANO -->|D7/D8| US["HC-SR04 Ultrasonic"]
-    NANO -->|D4| BUMP["V-156-1C25 Bumper Switch"]
+    NANO -->|D7/D8| US["HC-SR04 Ultrasonic<br/>(Flush 20deg Eyes)"]
+    NANO -->|D4| BUMP["V-156-1C25 Switch<br/>(Hidden Flex Lip)"]
     NANO -->|SPI + Voltage Dividers| LORA["LoRa Ra-02 (3.3V)<br/>433 MHz + Antenna"]
 ```
 
@@ -58,7 +58,7 @@ Arduino Nano pins output **5 V**, whereas the `Ra-02` SX1278 inputs tolerate **3
 | `D3` | Output (PWM) | `ESC` Signal (White/Yellow) | Connect ESC `GND` to common `GND`; **leave ESC red `+5V` disconnected** if using UBEC |
 | `D4` | Input (`INPUT_PULLUP`) | `V-156-1C25` `NO` terminal | Wire `COM` terminal to `GND` (active LOW on impact) |
 | `D5` | Output (PWM) | `TowerPro MG90S` Signal | Servo `+5V` and `GND` go to **5 V UBEC**, not Nano 5V pin |
-| `D6` | Output (PWM) | `SG90` Spoiler Signal | Servo `+5V` and `GND` go to **5 V UBEC** |
+| `D6` | Output (PWM) | `SG90` Kamm Flap Signal | Actuates flush rear aero flap; servo `+5V` and `GND` go to **5 V UBEC** |
 | `D7` | Output | `HC-SR04 TRIG` | Ultrasonic trigger |
 | `D8` | Input | `HC-SR04 ECHO` | Ultrasonic echo (`5 V` logic) |
 | `D9` | Output (via divider) | `Ra-02 RST` | 5 V → 3.3 V resistor divider |
@@ -74,6 +74,12 @@ Arduino Nano pins output **5 V**, whereas the `Ra-02` SX1278 inputs tolerate **3
 > [!WARNING]
 > **LGT8F328P USB-C Nano Clones (boards with `PE1`/`PEC` pins):**
 > In Arduino IDE, select **Tools → Clock Divider → `2` (16 MHz)** for the car firmware! At the default 32 MHz clock, the AVR `Servo` library timer overflows and drives the ESC/servos at ~280 Hz instead of 50 Hz. `car/config.h` enforces this at compile time.
+
+---
+
+### Antenna & Stage 2 FPV Notes (Car & Controller)
+- **433 MHz `Ra-02` Antenna Placement:** PLA plastic is **RF-transparent at 433 MHz**. An internal helical spring antenna or a U.FL → PCB/wire dipole mounted longitudinally under the rear hatch/canopy works reliably at 100–300+ m range with zero aerodynamic drag or crash exposure. Only keep the antenna element away from carbon-fiber tape, large LiPo cells, or motor phase wires. If you use an external SMA whip instead, drill the controller `Ø6.5 mm` SMA bulkhead knock-out cleanly.
+- **Stage 2 FPV (`ESP32-CAM` + 3.5" Controller TFT):** Route the `24-pin FPC` ribbon through the shielded windshield port slit, seat the camera lens in the `11_canopy_battery_hatch.stl` shroud, and velcro/bolt the `ESP32-CAM` board flat onto the rear electronics deck (`5 V` from UBEC, independent of the Nano). On the controller side, removing the snap-in `18_controller_display_bezel.stl` reveals the native `3.5" 320×480 SPI TFT` window ready for an `ESP32`.
 
 ---
 
