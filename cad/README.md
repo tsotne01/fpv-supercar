@@ -49,7 +49,7 @@ open (non-watertight) edges. It also deletes stale STLs from earlier revisions.
 | `01b_chassis_rear.stl` | 150 x 115 x 18.0 | Upper lap tongue; spur-gear well; drive-module, diffuser and flap-bracket holes; keels (X -122..-10, centre keel notched round the spur); 2 battery Velcro strap slot pairs; ESC + motor vents; side rails with snap windows |
 | `02_rear_motor_axle_mount.stl` | 75 x 90 x 41.0 | Twin bearing towers with **22.0 mm x 7 mm 608zz pockets** + shoulder; slotted motor plate (28.0 to 31.0 mm centre distance, shifted +4 mm along +Y so A2212/RS2205 shafts reach pinion lock), top Z 53 |
 | `03a_pinion_14t_a2212_3mm2.stl` | 16 x 15.7 x 14.0 | M1.0 14T, 3.2 mm bore, solid reinforced collar with radial M3 set-screw boss |
-| `03b_pinion_14t_rs2205_m5.stl` | 16 x 15.7 x 11.5 | M1.0 14T, 5.0 mm bore + recessed hex M5 nut trap (`Y 20..25`) for short RS2205 prop shafts |
+| `03b_pinion_14t_rs2205_m5.stl` | 16 x 15.7 x 11.5 | M1.0 14T, 5.0 mm bore + recessed hex M5 nut trap (`Y 20..26.5`) for short RS2205 prop shafts (measured 18 mm body + 13 mm shaft: tip at `Y 22`, 2 mm into the trap) |
 | `04_spur_gear_42t.stl` | 44 x 43.9 x 22.8 | M1.0 42T, 3:1, 7.15 mm hex socket + 14.8 mm hub clamping against +Y bearing inner race |
 | `04b_spur_gear_48t.stl` | 50 x 50 x 22.8 | M1.0 48T, 3.43:1 high-torque option for RS2205 with 14.8 mm hub spacer |
 | `05a_bushing_608_printable.stl` | 83.9 x 63.9 x 52.8 | 2 x PLA sleeve bushings (21.75 OD / 8.35 ID / 7 W), 2 x 20 mm outer spacers, 1 x 52.8 mm center spacer, 4 x Ø16 mm wheel retainer caps |
@@ -86,7 +86,36 @@ GT wing are gone. The canopy is a low teardrop with a Kamm tail:
   cover (11b)** so each piece fits the bed. 11b reaches over the motor
   bulkhead (2.6 mm roof clearance) and carries the flap hinge line.
 * Internal envelope: LiPo bay X -48..26, Z 18..37 (21.3 mm under the roof),
-  Nano + Ra-02 25 mm envelope (9.9 mm under the roof).
+  Nano + Ra-02 25 mm envelope (10.6 mm under the roof).
+
+## Measured electronics (render stand-ins + layout blueprint)
+
+The stand-ins in `parts.py` (`ESC_BOX`, `UBEC_BOX`, `RA02_PCB`, `RS2205_*`)
+use the dimensions measured on the actual modules. `generate_stl.py` checks
+each placement. None of these changes touch a printable part, so the sliced
+plates stay drop-in.
+
+| Module | Measured | Placement (car frame) | Checked clearances |
+| --- | --- | --- | --- |
+| 30A ESC (heatsink, red PCB, green cap) | 51 x 26 x 9 | On edge, +Y corridor: X -34.5..16.5, Y 34.5..43.5, Z 12..38 | 18650 +2.0, rail +2.0, roof +9.5, 02 +38.5 |
+| BlueSky 5 V UBEC (heatshrink, red JST) | 35 x 16 x 7 | On edge, -Y corridor: X -52..-17, Y -42..-35, Z 12..28 | 18650 +2.5, rail +3.5, roof +21.2, 02 +21.0 |
+| Ai-Thinker Ra-02 breakout | 19 x 25 PCB, IPEX pigtail, no holes | Centred (40, 30) on the 20 x 20 M2 standoffs | Fix it with double-sided foam tape on the standoff tops |
+| RS2205 2300KV | Ø28 x 18 body + 13 mm M5 shaft | On the +Y plate face (Y -9): bell Y -9..9, shaft tip Y 22 | 2 mm into the 03b nut trap, spur plane +6, leads exit at Y -7.5 |
+
+* **ESC position.** The ESC sits forward of the 11 hatch side clip at X -40.
+  That clip's beam hangs inside the rail at Y 43.8 and flexes about 1 mm
+  inboard when the hatch is pressed on, so a 9 mm ESC at X -56..-5 would
+  rub it. Between the X -40 and X 22 clips the corridor is clear. The UBEC
+  (7 mm thick) stays at X -52..-17, 1.5 mm further inboard (+0.8 mm to the
+  flexed beam).
+* **Ra-02 headers.** The 6 mm standoffs plus a foam pad leave about 7 mm
+  under the board. That is too little for straight Dupont housings on the
+  bottom pin headers: solder the leads or use bent / right-angle connections.
+* **HC-SR04 header.** With the pins left straight up, their tips reach Z 34.55,
+  but the inner nose ceiling is Z 34.2 at X 150. Bend the 4 pins rearward
+  (-X, toward the cabin) before you snap the board into 10.
+* **18650 pack.** Use 3 cells from ONE matched set: never mix the 2200 mAh
+  and 2900 mAh cells in one 3S pack.
 
 ## Venturi ground-effect underbody
 
@@ -143,6 +172,11 @@ Snap design:
 * A classic 35 mm OV7670 board can't fit under a 62 mm roof with a clear
   view, so the camera is a **24-pin FPC head** (OV2640 from an ESP32-CAM, or
   the FPC OV7670 variant).
+* **Open decision:** the camera on hand is a rigid 35 x 35 mm, 18-pin parallel
+  OV7670. It does not fit the 8.5 x 8.5 mm FPC port in 11 and is not
+  electrically compatible with the ESP32-CAM, so the port geometry is left
+  unchanged. The choice between a Stage 2 ESP32-CAM (OV2640 FPC head) and
+  a canopy redesign is still pending.
 * It push-fits (0.2 mm) into a cradle inside the hatch at X 77.8, with the
   lens at **Z 50** and its front at X 88.
 * **Lens port:** a 0.9 mm matte-black shroud hugs the 11° view cone from the
@@ -339,7 +373,7 @@ An ergonomic two-grip gamepad, 184 x 122 x 38 mm assembled (32 mm shell + lid).
 | KY-023 joystick | Under the left thumb, on its own 4 x M3 pattern |
 | Speed pot + mode toggle | Under the right thumb (pot with anti-rotation key, 6.2 mm toggle) |
 | Nano / ESP32 | M2 standoffs, 43.18 x 15.24 pattern |
-| Ra-02 LoRa | M2 standoffs, 20 x 20 pattern; SMA notch in the top edge |
+| Ra-02 LoRa | 19 x 25 breakout (no holes) on foam tape over the 20 x 20 M2 standoffs; SMA notch in the top edge |
 | Power | USB-C / power-bank cable exit in the top edge |
 
 `generate_stl.py` checks that every module footprint stays inside the case

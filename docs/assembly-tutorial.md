@@ -82,7 +82,7 @@ Follow this order so every bolt remains accessible:
 
 ### 3.4 Nose Splitter & Impact Switch
 1. Mount the `V-156-1C25` micro-switch flat on `01a`'s right-front pad (`2 × M2 × 6 mm`).
-2. Orient the `HC-SR04` board with its **4-pin header pointing UP (`+Z`) or bent `90°` rearward** (so pins never hit the splitter), push-fit the transducers into `10_aero_front_splitter_nose` behind the `8.5 mm` crystal-clearing sleeves, and snap the top edge behind the internal hook clip.
+2. **Bend the `HC-SR04` 4-pin header `90°` rearward (`−X`, toward the cabin)** first: left straight up, the pin tips reach `Z 34.55`, above the `Z 34.2` inner nose ceiling. Then push-fit the transducers into `10_aero_front_splitter_nose` behind the `8.5 mm` crystal-clearing sleeves, and snap the top edge behind the internal hook clip.
 3. Bolt `10_aero_front_splitter_nose` onto `01a` with **4 × `M3 × 10 mm` screws**.
 
 ---
@@ -92,10 +92,11 @@ Follow this order so every bolt remains accessible:
 Follow [wiring.md](wiring.md) for full pin tables and resistor voltage dividers:
 
 1. **Car Harness:**
-   - Mount the car `Arduino Nano` and `LoRa Ra-02` onto the `43.18 × 15.24 mm` and `20 × 20 mm` `M2` standoffs on `01a` using `M2 × 6 mm` screws.
+   - Mount the car `Arduino Nano` onto the `43.18 × 15.24 mm` `M2` standoffs on `01a` using `M2 × 6 mm` screws. The `Ra-02` breakout (`19 × 25 mm`) has no mounting holes: stick it across the four `20 × 20 mm` standoff tops with double-sided foam tape, `19 mm` side along X. Solder its bottom-header leads or use bent connectors, because straight Dupont housings don't fit in the `~7 mm` under the board.
    - **Connect the 433 MHz antenna to `Ra-02` BEFORE powering anything.** Route an internal spring/wire/PCB dipole longitudinally along the rear bay away from the LiPo and motor phase leads (`PLA` is RF-transparent at `433 MHz`).
    - Wire the **four 5 V → 3.3 V resistor dividers** on `MOSI (D11)`, `SCK (D13)`, `NSS (D10)`, and `RST (D9)`.
    - Wire the external `5 V UBEC` directly to the battery XT60 feed, powering `Nano 5V`, `MG90S`, and `SG90`. **Remove/tape back the red `+5 V` wire on the ESC 3-pin plug** so you never tie two 5 V BEC rails together.
+   - Stand the `30A ESC` (`51 × 26 × 9 mm`) on edge in the +Y corridor (`X -34.5..16.5`, `Y 34.5..43.5`), forward of the `X −40` hatch clip, and the `5 V UBEC` (`35 × 16 × 7 mm`) on edge in the −Y corridor (`X -52..-17`, `Y -42..-35`). Fix both with foam tape or a zip-tie.
    - Strap the 2S/3S LiPo into the `X -48..26` bay using two Velcro straps routed through the `01b` floor slots.
 2. **Handheld Controller (`plate_6` + `plate_7`):**
    - Snap `18_controller_display_bezel` into the `76 × 52 mm` window of `17_controller_top` (Stage 1) and fasten your `0.96" OLED` (`4 × M2 × 4 mm`) or press-fit the `5461AS` 7-seg / `1.8" ST7735` TFT.
@@ -126,6 +127,8 @@ The three quick-service panels (`11`, `11b`, `12`) use **zero screws** so batter
 2. **Clip `12_aero_side_skirts_arches`** left & right laterally into the three locking rail windows on `01a`/`01b` (the square locking barbs prevent side knocks from popping them off; release via the lower tabs).
 3. *(Optional Stage 1 / Stage 2 FPV)* Push-fit the `24-pin FPC` camera head into the inner windshield cradle of `11` (`18.3 mm` shroud mouth) and stick the `ESP32-CAM` board flat onto `01a` (`X 30..57`) with enough ribbon slack to lift the hatch.
 4. **Drop `11_aero_teardrop_canopy_hatch`** straight down (`-Z`) onto `11b`'s recessed `6 mm` lap sleeve and `0.30 mm` nose cowl seam until all 6 side detent clips click cleanly into the `01a` rail windows.
+
+**18650 option:** build the pack from 3 cells of one matched set. Never mix 2200 mAh and 2900 mAh cells in the same 3S pack.
 
 **To swap the battery (`2S/3S LiPo` or `3S 18650 + BMS`):** Simply pull `11` **straight up (`+Z`)** by hand — zero sliding required, `0` colliding parts, and the entire battery bay lifts straight out!
 

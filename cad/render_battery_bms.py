@@ -3,7 +3,7 @@
 
     python cad/render_battery_bms.py   -> docs/images/battery_bms_wiring_diagram.png
 
-Tailored to 3x 18650 (3.7 V 2900 mAh) + HW-288 3S 40A balanced BMS + adjustable 12.6 V PSU,
+Tailored to 3x 18650 (3.7 V, one matched set: 2200 mAh OR 2900 mAh, never mixed) + HW-288 3S 40A balanced BMS + adjustable 12.6 V PSU,
 feeding the fpv-supercar XT60 harness. Drawn at 2x and downsampled for crisp anti-aliasing.
 """
 import os
@@ -277,7 +277,7 @@ def render():
     text(1672, 243, "RED +5V BEC WIRE CUT!", size=12, color=WARN_EDGE, style="bold", anchor="mm")
 
     rect(1520, 275, 1825, 355, fill=BLOCK, outline=BLOCK_EDGE, width=2, r=8)
-    text(1672, 298, "5 V UBEC (>= 3 A)", size=15, color=ORANGE, style="bold", anchor="mm")
+    text(1672, 298, "BlueSky 5 V UBEC (>= 3 A)", size=15, color=ORANGE, style="bold", anchor="mm")
     text(1672, 320, "Feeds Nano 5V, MG90S, SG90,", size=13, color=INK_SOFT, anchor="mm")
     text(1672, 340, "HC-SR04 & 3.3V LDO (Ra-02)", size=13, color=INK_SOFT, anchor="mm")
 
@@ -337,12 +337,13 @@ def render():
         ("Wake-Up Activation:", "Many HW-288 boards sleep with 0 V on P+/P- after assembly until 12.6 V is briefly applied to P+/P- to wake the MOSFETs."),
         ("Short-Circuit Protection:", "Put fish-paper rings on cell + ends, wrap completed pack in Kapton/electrical tape or big heat-shrink."),
         ("Never Charge Through ESC:", "Never leave the car connected while charging. Always isolate the pack via its XT60 plug."),
+        ("Matched Cells Only:", "Never mix 2200 mAh (purple) and 2900 mAh (teal) cells in one 3S pack. Build it from 3 cells of ONE set."),
     ]
     yy = 1040
     for head, desc in checks:
         text(66, yy, "- " + head, size=14, color=INK, style="bold")
         text(275, yy, desc, size=13, color=INK_SOFT)
-        yy += 72
+        yy += 64
 
     rect(1205, 982, 2160, 1425, fill=PANEL, outline=PANEL_EDGE, width=2, r=14)
     text(1230, 1000, "4. PHYSICAL PLACEMENT IN VARIANT A CAR BAY (cad/parts.py Verified)", size=18, color=CYAN, style="bold")
@@ -371,7 +372,8 @@ def render():
     # Fitment specs on right side of Box 4
     specs = [
         ("Transverse Width:", ["Cells 65 mm across Y = +/-32.5 mm vs 91 mm clear deck;"]),
-        ("ESC / UBEC Clear:", ["Edge-mounted 30A ESC & 5V UBEC sit at +/-34..44 mm (+1.5 mm gap)."]),
+        ("ESC / UBEC Clear:", ["ESC 51x26x9 on edge, Y 34.5..43.5: +2.0 mm to pack, +2.0 to rail.",
+                               "UBEC 35x16x7 on edge, Y -42..-35: +2.5 mm to pack, +3.5 to rail."]),
         ("Bay Length:", ["55.8 mm along X = -46..+9.8 mm -> clears 02 (+6 mm) & Nano (+2.7 mm)."]),
         ("Roof Clearance:", ["Pack (19 mm) + BMS (6 mm) = Z 37 vs 57 mm roof -> +20 mm headroom."]),
     ]

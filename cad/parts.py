@@ -40,6 +40,9 @@ MOTOR_ANGLE = 25.0          # motor sits forward + up of the axle (deg)
 MOTOR_HOLES = (16.0, 19.0)  # A2212/10T and RS2205 share the 16 x 19 M3 cross
 A2212_BORE = 3.2            # 3.17 mm shaft
 RS2205_BORE = 5.0           # M5 prop shaft
+RS2205_OD = 28.0            # measured 27.5..28.0 mm bell
+RS2205_BODY_H = 18.0        # base + bell height from the mount face
+RS2205_SHAFT_L = 13.0       # M5 prop shaft above the bell (31 mm overall)
 M5_NUT_AF = 8.1
 
 # Bearings / axle (608zz = 8 x 22 x 7) ----------------------------------------
@@ -105,7 +108,27 @@ ELECTRONICS_TOP = CH_TOP + 25.0     # Nano + Ra-02 envelope (25 mm above the dec
 NANO_C = (35.0, -30.0)
 NANO_PITCH = (43.18, 15.24)
 RA02_C = (40.0, 30.0)
-RA02_PITCH = 20.0
+RA02_PITCH = 20.0                  # chassis M2 standoff square (kept so sliced plates stay drop-in)
+
+# Real modules measured from the owner's parts (render stand-ins + blueprint).
+# Ai-Thinker Ra-02 breakout: 19 x 25 mm blue PCB, IPEX pigtail, dual bottom pin
+# headers and NO corner holes.  It bridges the four 20 x 20 M2 standoffs
+# (19 mm along X rests on their inner halves) on double-sided foam tape.
+RA02_PCB = (19.0, 25.0, 1.6)       # X x Y x t
+# 30A brushless ESC (heatsink + red PCB + green capacitor) and BlueSky 5 V UBEC
+# (heatshrink, red JST leads) stand on edge in the clear deck corridors between
+# the transverse 18650 pack (Y +/-32.5) and the rails (Y +/-45.5).  Both stay
+# out of the 11 hatch side-clip beams at X -40 (beam inner face Y 43.8, deflects
+# ~1 mm inboard while the hatch is pressed on): the ESC sits forward of that
+# clip, between it and the X 22 clip; the UBEC sits 1.5 mm inboard of it.
+ESC_SIZE = (51.0, 26.0, 9.0)       # L (incl. capacitor) x W x T
+ESC_BOX = (-34.5, 34.5, CH_TOP, 16.5, 43.5, CH_TOP + ESC_SIZE[1])        # +Y corridor, on edge
+UBEC_SIZE = (35.0, 16.0, 7.0)      # L x W x T
+UBEC_BOX = (-52.0, -42.0, CH_TOP, -17.0, -35.0, CH_TOP + UBEC_SIZE[1])   # -Y corridor, on edge
+# 3S 18650 pack (3 x 18.6 mm over the wrap x 65 mm), transverse across Y
+CELL_D, CELL_L, CELLS = 18.6, 65.0, 3
+PACK_18650 = (BATTERY_BAY[0] + 2.0, -CELL_L / 2.0, CH_TOP,
+              BATTERY_BAY[0] + 2.0 + CELLS * CELL_D, CELL_L / 2.0, BATTERY_BAY[3])   # X -46..+9.8, Y +/-32.5
 SERVO_SHAFT = (70.0, 0.0)          # MG90S output shaft
 SERVO_BODY = (12.2, 22.8)          # x, y
 SERVO_SHAFT_OFFSET = 5.4           # shaft offset from body centre along Y
@@ -234,7 +257,7 @@ def pinion_a2212():
 
 
 def pinion_rs2205():
-    """03b: 14T pinion, 5.0 mm bore + recessed hexagonal M5 nut trap (Y=20..25) for short RS2205 shafts."""
+    """03b: 14T pinion, 5.0 mm bore + recessed hexagonal M5 nut trap (Y=20..26.5) for short RS2205 shafts."""
     bore = circle(0, 0, RS2205_BORE / 2.0, 48)
     # Teeth span 0..8, nut trap recessed from Z=5.0..11.5 so M5 prop nut reaches even short M5 shafts
     g = star_band(gear_profile(PINION_TEETH), bore, 0.0, 5.0)
@@ -1763,7 +1786,7 @@ CTRL_STICK_PCB = (34.0, 26.0)
 CTRL_POT = (62.0, -16.0)                              # speed-limit pot, right thumb
 CTRL_TOGGLE = (70.0, -36.0)                          # mode toggle (MTS-102, 6.2 mm), right thumb
 CTRL_NANO = (-22.0, 22.0)                             # Nano / ESP32 (43.18 x 15.24 M2 pattern)
-CTRL_RA02 = (30.0, 28.0)                              # Ra-02 (20 x 20 M2 pattern)
+CTRL_RA02 = (30.0, 28.0)                              # Ra-02 19 x 25 breakout on the 20 x 20 M2 standoffs
 CTRL_SMA = (34.0, 7.0, 14.0)                          # top-edge notch: x centre, width, from Z
 CTRL_USB = (-34.0, 12.0, 8.0)                         # USB-C / power-bank cable exit: x, width, from Z
 BEZEL_PLUG = (75.6, 51.6)
@@ -2068,6 +2091,38 @@ def hardware_motor():
     return parts
 
 
+def rs2205_shaft_tip_y():
+    """Y of the RS2205 M5 shaft tip: bell on the +Y face of the motor plate."""
+    return MOTOR_PLATE_Y[1] + RS2205_BODY_H + RS2205_SHAFT_L
+
+
+def rs2205_nut_trap_y():
+    """Y span of the recessed M5 nut trap in 03b (pinion local Z 5.0 .. GEAR_WIDTH + 3.5)."""
+    return SPUR_Y0 + 5.0, SPUR_Y0 + GEAR_WIDTH + 3.5
+
+
+def rs2205_lead_exit_y():
+    """Y of the radial phase-lead exit (mid-height of the 3 mm stator base)."""
+    return MOTOR_PLATE_Y[1] + 1.5
+
+
+def hardware_motor_rs2205(cd=CENTER_DIST_HT):
+    """RS2205 2300KV (measured): Ø28 x 18 mm base + bell, 13 mm M5 shaft, radial leads.
+
+    Bolted to the +Y face of the motor plate (Y -9), so the bell spans Y -9..+9
+    and the shaft tip reaches Y +22, inside the 03b M5 nut trap (Y 20..26.5).
+    """
+    mx, mz = motor_center(cd)
+    y0 = MOTOR_PLATE_Y[1]
+    r = RS2205_OD / 2.0
+    parts = cyl(mx, mz, r - 0.5, y0, y0 + 3.0, 48, axis="y")                           # stator base
+    parts += cyl(mx, mz, r, y0 + 3.0, y0 + RS2205_BODY_H, 48, axis="y")               # bell
+    parts += cyl(mx, mz, RS2205_BORE / 2.0, y0 + RS2205_BODY_H, rs2205_shaft_tip_y(), 16, axis="y")   # M5 shaft
+    ly = rs2205_lead_exit_y()
+    parts += box(mx - 2.5, ly - 1.0, mz - r - 6.0, mx + 2.5, ly + 1.0, mz - r + 0.5)   # radial lead exit (down)
+    return parts
+
+
 def hardware_motor_bands():
     mx, mz = motor_center()
     return cyl(mx, mz, 14.25, -2.0, 4.0, 48, axis="y")
@@ -2092,13 +2147,29 @@ def hardware_blue():
     parts = box(bx - 6.0, by - 11.3, CH_Z0, bx + 6.0, by + 11.3, CH_Z0 + 22.5)     # MG90S
     parts += box(bx - 6.0, by - 16.2, CH_TOP + 11.0, bx + 6.0, by + 16.2, CH_TOP + 13.5)
     parts += cyl(SERVO_SHAFT[0], SERVO_SHAFT[1], 5.8, CH_Z0 + 22.5, TIE_ROD_Z - 0.6, 32)
-    parts += box(-48.0, 34.0, CH_TOP, -20.0, 44.0, CH_TOP + 18.0)                     # ESC (edge-mounted over vents, clears transverse 18650 pack)
+    parts += box(*ESC_BOX)                                                            # 30A ESC 51 x 26 x 9, on edge (+Y corridor)
+    parts += box(*UBEC_BOX)                                                           # 5 V UBEC 35 x 16 x 7, on edge (-Y corridor)
     parts += box(NANO_C[0] - 22.5, NANO_C[1] - 9.0, CH_TOP + 6.0, NANO_C[0] + 22.5, NANO_C[1] + 9.0, CH_TOP + 7.6)
-    parts += box(RA02_C[0] - 13.0, RA02_C[1] - 13.0, CH_TOP + 6.0, RA02_C[0] + 13.0, RA02_C[1] + 13.0, CH_TOP + 7.6)
+    parts += ra02_breakout(RA02_C, CH_TOP + 6.0)                                      # Ra-02 19 x 25 breakout on foam tape
     parts += box(*CAM_BOARD)                                                          # ESP32-CAM board
     parts += hcsr04_board()                                                           # HC-SR04 behind the eyes
     parts += hardware_sg90()                                                          # flap servo
     return parts
+
+
+def ra02_breakout(c, z0):
+    """Ai-Thinker Ra-02 breakout PCB (19 x 25 mm, no holes) centred on c, bottom at z0."""
+    pw, ph, pt = RA02_PCB
+    return box(c[0] - pw / 2.0, c[1] - ph / 2.0, z0, c[0] + pw / 2.0, c[1] + ph / 2.0, z0 + pt)
+
+
+def hcsr04_pin_tip(pin_len=8.0):
+    """Tip of the HC-SR04 4-pin header left straight (+pin_len along the PCB's
+    upward in-plane axis from the top edge), and the inner nose ceiling Z there."""
+    pc, d, e1, e2 = eye_frame()
+    ph = HCSR04_PCB[1]
+    tip = tuple(pc[i] + e1[i] * (-EYE_Y) + e2[i] * (ph / 2.0 + pin_len) + d[i] * (-EYE_PCB_OFFSET) for i in range(3))
+    return tip, nose_pt(tip[0], math.pi / 2, NOSE_TH)[1]
 
 
 def hardware_silver():
@@ -2301,7 +2372,7 @@ def controller_assembly(stage=2, explode=0.0):
     out.append(("antenna", ant, "black"))
     out.append(("usb lead", cyl(ux, 13.0, 2.4, _top_edge_y(ux) - 8.0, _top_edge_y(ux) + 22.0, 20, axis="y"), "black"))
     pcb = box(CTRL_NANO[0] - 22.5, CTRL_NANO[1] - 9.0, CTRL_FLOOR + 5.0, CTRL_NANO[0] + 22.5, CTRL_NANO[1] + 9.0, CTRL_FLOOR + 6.6)
-    pcb += box(CTRL_RA02[0] - 13.0, CTRL_RA02[1] - 13.0, CTRL_FLOOR + 5.0, CTRL_RA02[0] + 13.0, CTRL_RA02[1] + 13.0, CTRL_FLOOR + 6.6)
+    pcb += ra02_breakout(CTRL_RA02, CTRL_FLOOR + 5.0)                       # Ra-02 19 x 25 breakout
     pcb += box(sx - CTRL_STICK_PCB[0] / 2, sy - CTRL_STICK_PCB[1] / 2, z_lid - 6.6, sx + CTRL_STICK_PCB[0] / 2,
                sy + CTRL_STICK_PCB[1] / 2, z_lid - 5.0)
     out.append(("pcbs", pcb, "pcb"))

@@ -137,6 +137,35 @@ def design_checks():
     # 02 motor-foot bolts must keep >= 4.0 mm radial wrench margin to every gusset
     g_min_clear = min(abs(px - gx) - 2.0 - 2.75 for px, _py in P.PAD_HOLES[4:] for gx, _gh in P.GUSSETS)
     req(g_min_clear >= 4.0, "02 motor-foot bolts clear gussets by >= 4.0 mm (measured %.1f mm)" % g_min_clear)
+    # RS2205 (measured 18 mm body + 13 mm M5 shaft) on the +Y face of the motor plate
+    tip, (trap0, trap1) = P.rs2205_shaft_tip_y(), P.rs2205_nut_trap_y()
+    rs_top = P.MOTOR_PLATE_Y[1] + P.RS2205_BODY_H
+    lead = P.rs2205_lead_exit_y()
+    req(trap0 < tip <= trap1 and P.SPUR_Y0 - rs_top >= 2.0 and lead > P.MOTOR_PLATE_Y[1] > P.MOTOR_PLATE_Y[0],
+        "RS2205 shaft tip Y %.1f in 03b M5 nut trap Y %.1f..%.1f (%.1f mm into it); bell top Y %.1f clears spur plane "
+        "%.1f mm; radial leads at Y %.1f exit in front of the plate (Y %.0f..%.0f)"
+        % (tip, trap0, trap1, tip - trap0, rs_top, P.SPUR_Y0 - rs_top, lead, P.MOTOR_PLATE_Y[0], P.MOTOR_PLATE_Y[1]))
+    # measured ESC / UBEC on edge in the deck corridors: 18650 pack, rails, 02 pads, roof, 11 side-clip beams
+    pack = P.PACK_18650
+    mount = P.rear_motor_axle_mount()
+    clip_beams = []
+    for c in P.canopy_clips():
+        (cx0, cy0, _z0), (cx1, _y1, _z1) = mk.bbox(c)
+        if cx0 > P.CANOPY_SPLIT_X - 20.0:                        # side clips of 11 / 11b near the corridors
+            clip_beams.append((cx0, cx1, cy0))
+    for name, b in (("ESC", P.ESC_BOX), ("UBEC", P.UBEC_BOX)):
+        yin, yout = min(abs(b[1]), abs(b[4])), max(abs(b[1]), abs(b[4]))
+        g_pack = yin - pack[4]
+        g_rail = P.RAIL_Y0 - yout
+        ylo, yhi = min(b[1], b[4]), max(b[1], b[4])
+        g_pad = b[0] - max(p[0] for t in mount for p in t if ylo - 1.0 <= p[1] <= yhi + 1.0)   # 02 pad / tower front
+        roof = min(P.canopy_inner_z(x, y) for x in P.stations(b[0], b[3], 1.0) for y in P.stations(b[1], b[4], 1.0)) - b[5]
+        g_clip = min([(cy0 - 1.0) - yout for cx0, cx1, cy0 in clip_beams if cx0 - 0.5 < b[3] and b[0] < cx1 + 0.5] or [99.0])
+        req(g_pack >= 1.5 and g_rail >= 1.5 and g_pad >= 2.0 and roof >= 5.0 and g_clip >= 0.2,
+            "%s %.0f x %.0f x %.0f on edge X %.1f..%.1f, |Y| %.1f..%.1f: 18650 +%.1f, rail +%.1f, 02 pad +%.1f, "
+            "roof +%.1f, 11 clip beam (1 mm flex) %s"
+            % (name, b[3] - b[0], b[5] - b[2], yout - yin, b[0], b[3], yin, yout, g_pack, g_rail, g_pad, roof,
+               ("+%.1f" % g_clip) if g_clip < 90 else "n/a (no clip in X span)"))
     # Kamm flap 4-bar linkage transmission check across 0..FLAP_MAX_DEG (no over-centre jam!)
     px, pz = P.FLAP_PIVOT
     hx0, hz0 = P.FLAP_HORN
@@ -177,7 +206,8 @@ def design_checks():
               "toggle": [(P.CTRL_TOGGLE[0] + 6.0 * math.cos(k), P.CTRL_TOGGLE[1] + 6.0 * math.sin(k)) for k in range(0, 7)],
               "TFT bay rim": [(cx + a * (bw / 2 + 1.2), cy + b * (bh / 2 + 1.2)) for a in (-1, 1) for b in (-1, 1)],
               "Nano": [(P.CTRL_NANO[0] + a * 22.5, P.CTRL_NANO[1] + b * 9.0) for a in (-1, 1) for b in (-1, 1)],
-              "Ra-02": [(P.CTRL_RA02[0] + a * 13.0, P.CTRL_RA02[1] + b * 13.0) for a in (-1, 1) for b in (-1, 1)]}
+              "Ra-02": [(P.CTRL_RA02[0] + a * P.RA02_PCB[0] / 2, P.CTRL_RA02[1] + b * P.RA02_PCB[1] / 2)
+                        for a in (-1, 1) for b in (-1, 1)]}
     worst = {k: max(P.ctrl_sdf(x, y) for x, y in v) for k, v in probes.items()}
     rim_vs_stick = (sx + pw / 2 < cx - bw / 2 - 1.2) or (sy + ph / 2 < cy - bh / 2 - 1.2)
     (mn, mx) = mk.bbox(P.controller_bottom())
@@ -508,7 +538,7 @@ def packaging_checks(asm=None):
     grid = [(x, y) for x in P.stations(x0, x1, 2.0) for y in P.stations(-hw, hw, 2.0)]
     bat = min(P.canopy_inner_z(x, y) for x, y in grid) - zt
     elec = []
-    for cx, cy, hx, hy in ((P.NANO_C[0], P.NANO_C[1], 22.5, 9.0), (P.RA02_C[0], P.RA02_C[1], 13.0, 13.0)):
+    for cx, cy, hx, hy in ((P.NANO_C[0], P.NANO_C[1], 22.5, 9.0), (P.RA02_C[0], P.RA02_C[1], P.RA02_PCB[0] / 2, P.RA02_PCB[1] / 2)):
         elec += [P.canopy_inner_z(x, y) for x in P.stations(cx - hx, cx + hx, 2.0) for y in P.stations(cy - hy, cy + hy, 2.0)]
     ele = min(elec) - P.ELECTRONICS_TOP
     # canopy-borne features (clips, tongues, camera cradle) vs non-chassis components, 0.5 mm margin

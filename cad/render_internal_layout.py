@@ -7,8 +7,10 @@ Every outline, footprint, coordinate and clearance is read live from ``parts.py`
 (constants, part meshes and the render stand-ins) and from the measuring
 functions of ``generate_stl.py`` (packaging / flap / diffuser checks), so the
 drawing follows the CAD when it changes.  Shell silhouettes are exact
-projections of the real meshes.  Items parts.py does not model (5 V UBEC,
-3.3 V LDO, 433 MHz antenna, 18650 pack) are drawn as labelled allocations.
+projections of the real meshes.  The ESC, UBEC, Ra-02 breakout and RS2205
+use the dimensions measured on the owner's parts (parts.ESC_BOX, UBEC_BOX,
+RA02_PCB, RS2205_*); items parts.py does not model (3.3 V LDO, 433 MHz
+antenna, 18650 pack) are drawn as labelled allocations.
 
 Drawn at 2x and downsampled.  Every text box and leader is registered and the
 script fails if any two labels overlap or a leader crosses a label.
@@ -338,6 +340,14 @@ def gather():
     D["roof_cam"] = roof_over(cb[0], cb[3], cb[1], cb[4], cb[5])
     esc = esc_box()
     D["roof_esc"] = roof_over(esc[0], esc[3], esc[1], esc[4], esc[5])
+    ub = ubec_box()
+    D["roof_ubec"] = roof_over(ub[0], ub[3], ub[1], ub[4], ub[5])
+    # 02 bulkhead front face inside each power-module corridor (pad / tower mesh)
+    mount = asm["rear motor/axle mount"][0]
+    for key, b in (("esc_02", esc), ("ubec_02", ub)):
+        lo, hi = min(b[1], b[4]), max(b[1], b[4])
+        D[key] = b[0] - max(p[0] for t in mount for p in t if lo - 1.0 <= p[1] <= hi + 1.0)
+    D["hc_pin"] = P.hcsr04_pin_tip()
     mx, mz = P.motor_center()
     D["roof_motor"] = min(P.canopy_inner_z(x, y) - (mz + math.sqrt(max(0.0, 14.0 ** 2 - (x - mx) ** 2)))
                           for x in P.stations(mx - 14.0, mx + 14.0, 0.5) for y in P.stations(-13.0, 12.0, 1.0))
@@ -377,7 +387,7 @@ def servo_box():
 
 
 def esc_box():
-    return (-48.0, 34.0, P.CH_TOP, -20.0, 44.0, P.CH_TOP + 18.0)          # edge-mounted over vents, clears 18650
+    return P.ESC_BOX                                  # measured 51 x 26 x 9, on edge in the +Y corridor
 
 
 def nano_box():
@@ -385,7 +395,8 @@ def nano_box():
 
 
 def ra02_box():
-    return (P.RA02_C[0] - 13.0, P.RA02_C[1] - 13.0, P.CH_TOP + 6.0, P.RA02_C[0] + 13.0, P.RA02_C[1] + 13.0, P.CH_TOP + 7.6)
+    (mn, mx) = mk.bbox(P.ra02_breakout(P.RA02_C, P.CH_TOP + 6.0))        # 19 x 25 breakout on foam tape
+    return mn + mx
 
 
 def lipo_box():
@@ -394,19 +405,19 @@ def lipo_box():
 
 
 # 18650 cell (IEC 18650: 18 x 65 mm nominal; 18.6 mm over the wrap) -- 3 flat, transverse across Y
-CELL_D, CELL_L, CELLS = 18.6, 65.0, 3
+CELL_D, CELL_L, CELLS = P.CELL_D, P.CELL_L, P.CELLS
 
 
 def pack_18650():
-    x0 = P.BATTERY_BAY[0] + 2.0                       # transverse: 55.8 mm along X (-46..+9.8) x 65 mm across Y (±32.5)
-    return {"x0": x0, "x1": x0 + CELLS * CELL_D, "hw": CELL_L / 2.0, "z0": P.CH_TOP, "z1": P.BATTERY_BAY[3]}
+    b = P.PACK_18650                                  # transverse: 55.8 mm along X (-46..+9.8) x 65 mm across Y (±32.5)
+    return {"x0": b[0], "x1": b[3], "hw": b[4], "z0": b[2], "z1": b[5]}
+
+
+def ubec_box():
+    return P.UBEC_BOX                                 # measured 35 x 16 x 7, on edge in the -Y corridor
 
 
 # Allocated envelopes for parts parts.py does not model (deck space outboard of the bay)
-def ubec_box():
-    e = esc_box()                                     # mirror of the edge-mounted ESC on the -Y side
-    cells = pack_18650()
-    return (e[0], -e[4], e[2], e[3], -(cells["hw"] + 1.5), P.CH_TOP + 14.0)
 
 
 def ldo_box():
@@ -692,15 +703,18 @@ def plan_view(D):
         mx, _mz = P.motor_center(cd)
         alpha_rect(*V.rect(mx - D["pinion_tip"], yg0, mx + D["pinion_tip"], yg1), GEAR, 150 if cd == P.CENTER_DIST else 40,
                    outline=GEAR_EDGE, width=1.0, dash=None if cd == P.CENTER_DIST else (4, 3))
-    # --- motor (hardware_motor: base Y -13..-9.5, bell -9.5..12, r 14) at 28 mm, ghost at 31 mm ---
-    for cd, a in ((P.CENTER_DIST_HT, 0), (P.CENTER_DIST, 150)):
-        mx, _mz = P.motor_center(cd)
-        rr = V.rect(mx - 14.0, -13.0, mx + 14.0, 12.0)
-        if a:
-            alpha_rect(*rr, (190, 196, 210), a, outline=(235, 240, 250), width=1.1)
-            line([(V.x(mx), V.y(12.0)), (V.x(mx), V.y(P.SPUR_Y0))], (235, 240, 250), 1.6)
-        else:
-            dashed_poly([(rr[0], rr[1]), (rr[2], rr[1]), (rr[2], rr[3]), (rr[0], rr[3])], (235, 240, 250), 1.0, (4, 3))
+    # --- motor: A2212 (hardware_motor: Y -13..12, r 14) at 28 mm; RS2205 ghost (hardware_motor_rs2205:
+    #     Y -9..+9 body, M5 shaft to Y +22 in the 03b nut trap) at 31 mm ---
+    mx, _mz = P.motor_center(P.CENTER_DIST)
+    rr = V.rect(mx - 14.0, -13.0, mx + 14.0, 12.0)
+    alpha_rect(*rr, (190, 196, 210), 150, outline=(235, 240, 250), width=1.1)
+    line([(V.x(mx), V.y(12.0)), (V.x(mx), V.y(P.SPUR_Y0))], (235, 240, 250), 1.6)
+    (rmn, rmx) = mk.bbox(P.hardware_motor_rs2205())
+    r = P.RS2205_OD / 2.0
+    mx31, _mz = P.motor_center(P.CENTER_DIST_HT)
+    rr = V.rect(mx31 - r, P.MOTOR_PLATE_Y[1], mx31 + r, P.MOTOR_PLATE_Y[1] + P.RS2205_BODY_H)
+    dashed_poly([(rr[0], rr[1]), (rr[2], rr[1]), (rr[2], rr[3]), (rr[0], rr[3])], (235, 240, 250), 1.0, (4, 3))
+    dashed((V.x(mx31), V.y(P.MOTOR_PLATE_Y[1] + P.RS2205_BODY_H)), (V.x(mx31), V.y(rmx[1])), (235, 240, 250), 1.2, (3, 2))
 
     # --- SG90 flap servo ---
     sg = P.SG90_BODY
@@ -720,7 +734,7 @@ def plan_view(D):
     alpha_rect(*er, ESC_C, 170, outline=ESC_EDGE, width=1.3)
     u = ubec_box()
     ur = V.rect(u[0], u[1], u[3], u[4])
-    alpha_rect(*ur, PWR, 150, outline=PWR_EDGE, width=1.3, dash=(5, 3))
+    alpha_rect(*ur, PWR, 170, outline=PWR_EDGE, width=1.3)
     lo = ldo_box()
     lr = V.rect(lo[0], lo[1], lo[3], lo[4])
     alpha_rect(*lr, PWR, 150, outline=PWR_EDGE, width=1.3, dash=(5, 3))
@@ -760,7 +774,7 @@ def plan_view(D):
     # --- interference flags (18650 option vs CAD stand-ins) ---
     pack = (c["x0"], -c["hw"], c["x1"], c["hw"])
     flags = []
-    for name, b in (("Nano", nb), ("ESC", e)):
+    for name, b in (("Nano", nb), ("ESC", e), ("UBEC", u)):
         ov = overlap(pack, (b[0], b[1], b[3], b[4]))
         if ov:
             q = V.rect(*ov)
@@ -777,12 +791,12 @@ def plan_view(D):
 
     # --- inside labels (only where they fit) ---
     label_in_box(nr, ["ARDUINO NANO", "45 × 18 PCB", "(%s, %s)" % (mm(P.NANO_C[0]), mm(P.NANO_C[1]))])
-    label_in_box(rr, ["Ra-02", "26 × 26", "(%s, %s)" % (mm(P.RA02_C[0]), mm(P.RA02_C[1]))])
+    label_in_box(rr, ["Ra-02", "%s × %s" % (mm(rb[3] - rb[0]), mm(rb[4] - rb[1])), "(%s, %s)" % (mm(P.RA02_C[0]), mm(P.RA02_C[1]))])
     label_in_box((cr[0], V.y(-6.5), cr[2], V.y(-P.CAM_BOARD[4])),
                  ["ESP32-CAM", "%s × %s" % (mm(cb[3] - cb[0]), mm(cb[4] - cb[1])), "X %s..%s" % (mm(cb[0]), mm(cb[3]))],
                  CAM_EDGE)
-    label_in_box(er, ["30A ESC", "%s×%s×%s" % (mm(e[3] - e[0]), mm(e[4] - e[1]), mm(e[5] - e[2]))], ESC_EDGE)
-    label_in_box(ur, ["5V UBEC", "%s×%s alloc." % (mm(u[3] - u[0]), mm(u[4] - u[1]))], PWR_EDGE)
+    label_in_box(er, ["30A ESC on edge", "%s×%s×%s" % (mm(e[3] - e[0]), mm(e[5] - e[2]), mm(e[4] - e[1]))], ESC_EDGE)
+    label_in_box(ur, ["5V UBEC %s×%s×%s" % (mm(u[3] - u[0]), mm(u[5] - u[2]), mm(u[4] - u[1]))], PWR_EDGE)
     # LiPo label in the upper half of the bay, 18650 label in the lower half
     label_in_box(V.rect(lb[0], 3.0, lb[3], lb[4] - 1.0),
                  ["3S LiPo BAY (option A)", "%s × %s × %s" % (mm(lb[3] - lb[0]), mm(lb[4] - lb[1]), mm(lb[5] - lb[2])),
@@ -807,12 +821,10 @@ def plan_view(D):
                 "Y %s..%s on X %s" % (mm(yg0), mm(yg1), mm(P.REAR_AXLE_X)), 2, GEAR_EDGE),
         Callout((mx28, P.SPUR_Y0 + 4), "03a/03b 14T PINION Ø%s" % mm(2 * D["pinion_tip"]),
                 "X %s / %s (CD %s / %s)" % (mm(mx28), mm(mx31), mm(P.CENTER_DIST), mm(P.CENTER_DIST_HT)), 1, GEAR_EDGE),
-        Callout((mx28, 8.0), "A2212 / RS2205 Ø28",
-                "ctr X %s / %s (28/31)" % (mm(mx28), mm(mx31)), 0, STEEL_EDGE),
+        Callout((mx28, 8.0), "A2212 @28 / RS2205 @31",
+                "RS2205 Ø%s×%s + %s M5 → Y %s" % (mm(P.RS2205_OD), mm(P.RS2205_BODY_H), mm(P.RS2205_SHAFT_L), mm(P.rs2205_shaft_tip_y())), 0, STEEL_EDGE),
         Callout((-40.0, D["kamm_b"][1][1] - 1.0), "11 HATCH + 11b KAMM COVER",
                 "X %s..%s · split X %s" % (mm(D["kamm_b"][0][0]), mm(D["hatch_b"][1][0]), mm(P.CANOPY_SPLIT_X)), 2, SHELL_EDGE),
-        Callout((-12.0, D["cells"]["hw"]), "3S 18650 + HW-288 BMS",
-                "%s×%s×%s · X %s..%s" % (mm(CELL_L), mm(2 * D["cells"]["hw"]), mm(D["cells"]["z1"] - D["cells"]["z0"]), mm(D["cells"]["x0"]), mm(D["cells"]["x1"])), 0, TEAL),
         Callout(((az[0] + az[3]) / 2 + 6, az[4] - 1.0), "433 MHz ANTENNA ZONE",
                 "X %s..%s · Y %s..%s" % (mm(az[0]), mm(az[3]), mm(az[1]), mm(az[4])), 1, ANT),
         Callout((P.FRONT_AXLE_X, P.KINGPIN_Y), "06/07 KNUCKLES",
@@ -839,6 +851,8 @@ def plan_view(D):
                 "X %s..%s · Y ±%s" % (mm(D["mount_b"][0][0]), mm(D["mount_b"][1][0]), mm(D["mount_b"][1][1])), 1, PRINT_EDGE),
         Callout((-60.0, -64.0), "12 SIDE PODS",
                 "X %s..%s · width %s" % (mm(P.POD_X0), mm(P.POD_X1), mm(2 * D["pod_half"])), 2, SHELL_EDGE),
+        Callout((6.0, -D["cells"]["hw"]), "3S 18650 + HW-288 BMS",
+                "%s×%s×%s · X %s..%s" % (mm(CELL_L), mm(2 * D["cells"]["hw"]), mm(D["cells"]["z1"] - D["cells"]["z0"]), mm(D["cells"]["x0"]), mm(D["cells"]["x1"])), 0, TEAL),
         Callout(((lo[0] + lo[3]) / 2, (lo[1] + lo[4]) / 2), "3.3V LDO (ALLOC.)",
                 "%s×%s · X %s..%s" % (mm(lo[3] - lo[0]), mm(lo[4] - lo[1]), mm(lo[0]), mm(lo[3])), 1, PWR_EDGE),
         Callout((P.LAP, -P.CH_HALF_W + 2), "01a CHASSIS FRONT",
@@ -960,8 +974,9 @@ def side_view(D, top_y):
         if a:
             circle(cx, cy, 14.0 * SC, outline=(235, 240, 250), width=1.4)
             circle(cx, cy, D["pinion_tip"] * SC, outline=GEAR_EDGE, width=1.0)
-        else:
-            pts = [(cx + 14.0 * SC * math.cos(t / 90.0 * math.pi), cy + 14.0 * SC * math.sin(t / 90.0 * math.pi)) for t in range(181)]
+        else:                                          # RS2205 Ø28 bell (upper half, dashed)
+            rr2 = P.RS2205_OD / 2.0 * SC
+            pts = [(cx + rr2 * math.cos(t / 90.0 * math.pi), cy + rr2 * math.sin(t / 90.0 * math.pi)) for t in range(181)]
             dashed_path(pts, (200, 206, 220), 0.9, (4, 3))
     circle(*V.pt(P.REAR_AXLE_X, P.AXLE_Z), P.AXLE_D / 2 * SC, outline=STEEL_EDGE, width=1.0)
 
@@ -976,7 +991,7 @@ def side_view(D, top_y):
     e = esc_box()
     alpha_rect(*V.rect(e[0], e[2], e[3], e[5]), ESC_C, 150, outline=ESC_EDGE, width=1.2)
     u = ubec_box()
-    alpha_rect(*V.rect(u[0], u[2], u[3], u[5]), PWR, 60, outline=PWR_EDGE, width=1.0, dash=(5, 3))
+    alpha_rect(*V.rect(u[0], u[2], u[3], u[5]), PWR, 110, outline=PWR_EDGE, width=1.0)
     lo = ldo_box()
     alpha_rect(*V.rect(lo[0], lo[2], lo[3], lo[5]), PWR, 120, outline=PWR_EDGE, width=1.0, dash=(5, 3))
     # electronics envelope (Nano + Ra-02 25 mm above the deck)
@@ -1041,7 +1056,7 @@ def side_view(D, top_y):
                 "TE %s · gap %s" % (D["flap_lift"], D["flap_gap"]), 1, CONE),
         Callout((p02[0], p02[2]), "11b ROOF ↔ 02 TOWER",
                 "%s mm (closest part)" % mm(r02), 0, PRINT_EDGE),
-        Callout((mx28 + 6, mz28 + 12), "A2212 Ø28 @ CD 28 / 31",
+        Callout((mx28 + 6, mz28 + 12), "A2212 @ CD 28 / RS2205 @ 31",
                 "ctr Z %s / %s" % (mm(mz28), mm(mz31)), 2, STEEL_EDGE),
         Callout((-20.0, c["z1"]), "18650+BMS / LiPo Z %s..%s" % (mm(c["z0"]), mm(c["z1"])),
                 "roof +%s (18650) / +%s (LiPo)" % (mm(D["roof_18650"]), mm(pk["battery_roof"])), 1, TEAL),
@@ -1148,7 +1163,8 @@ def table_rows(D):
     R.append(("10 Nose + splitter", bsz(nbb), "X %s..%s, Y ±%s, Z %s..%s" % (mm(nbb[0][0]), mm(nbb[1][0]), mm(nbb[1][1]), mm(nbb[0][2]), mm(nbb[1][2])),
               "shut line %s to 11; tip Z %s" % (mm(P.NOSE_SHUT, 2), mm(P.NOSE_TOP(P.NOSE_X1)))))
     R.append(("HC-SR04 + 2×Ø16 cans", sz(*P.HCSR04_PCB), "eyes (%s, ±%s, %s), +%s°" % (mm(eye[0]), mm(P.EYE_Y), mm(P.EYE_Z), mm(P.EYE_TILT)),
-              "PCB low edge +%s over splitter" % mm(D["hc_floor"])))
+              "PCB low edge +%s · straight pins Z %s vs roof %s: BEND −X" % (
+                  mm(D["hc_floor"]), mm(D["hc_pin"][0][2], 2), mm(D["hc_pin"][1]))))
     R.append(("V-156-1C25 bumper", sz(P.SWITCH_L, P.SWITCH_H, P.SWITCH_W), "X %s..%s, Y %s..%s, Z %s" % (
         mm(P.SWITCH_X0), mm(P.SWITCH_X0 + P.SWITCH_L), mm(P.SWITCH_Y[0]), mm(P.SWITCH_Y[1]), mm(P.SWITCH_Z0)),
               "roller → inner skin %s" % mm(D["roller_clr"])))
@@ -1167,8 +1183,8 @@ def table_rows(D):
         nano_clr = ov_txt("Nano") + " · roof +%s" % mm(pk["elec_roof"])
     R.append(("Arduino Nano", sz(nb[3] - nb[0], nb[4] - nb[1], nb[5] - nb[2]), "(%s, %s), Z %s..%s" % (mm(P.NANO_C[0]), mm(P.NANO_C[1]), mm(nb[2]), mm(nb[5])),
               nano_clr))
-    R.append(("LoRa Ra-02 (433 MHz)", sz(rb[3] - rb[0], rb[4] - rb[1], rb[5] - rb[2]), "(%s, %s), Z %s..%s" % (mm(P.RA02_C[0]), mm(P.RA02_C[1]), mm(rb[2]), mm(rb[5])),
-              "LiPo bay %s · CAM above +%s" % (mm(gap1d(rb[0], rb[3], lb[0], lb[3])), mm(cb[2] - rb[5]))))
+    R.append(("LoRa Ra-02 breakout (433 MHz)", sz(rb[3] - rb[0], rb[4] - rb[1], rb[5] - rb[2]), "(%s, %s), Z %s..%s" % (mm(P.RA02_C[0]), mm(P.RA02_C[1]), mm(rb[2]), mm(rb[5])),
+              "no holes: foam tape on M2 standoffs · LiPo bay %s · CAM above +%s" % (mm(gap1d(rb[0], rb[3], lb[0], lb[3])), mm(cb[2] - rb[5]))))
     R.append(("433 MHz antenna zone", "alloc. %s" % sz(az[3] - az[0], az[4] - az[1], az[5] - az[2]), "X %s..%s, Y %s..%s" % (mm(az[0]), mm(az[3]), mm(az[1]), mm(az[4])),
               "no metal / power leads inside"))
     R.append(("ESP32-CAM (Stage 2)", sz(cb[3] - cb[0], cb[4] - cb[1], cb[5] - cb[2]), "X %s..%s, Y ±%s, Z %s..%s" % (mm(cb[0]), mm(cb[3]), mm(cb[4]), mm(cb[2]), mm(cb[5])),
@@ -1181,18 +1197,24 @@ def table_rows(D):
               "roof +%s · ESC %s · Ra-02 %s" % (mm(pk["battery_roof"]), mm(gap1d(lb[1], lb[4], e[1], e[4])), mm(gap1d(rb[0], rb[3], lb[0], lb[3])))))
     R.append(("3S 18650 + HW-288 BMS", sz(c["x1"] - c["x0"], 2 * c["hw"], c["z1"] - c["z0"]), "X %s..%s, Y ±%s, Z %s..%s" % (mm(c["x0"]), mm(c["x1"]), mm(c["hw"]), mm(c["z0"]), mm(c["z1"])),
               "roof +%s · CONFLICT: Nano, ESC" % mm(D["roof_18650"]) if D["flags"] else "roof +%s" % mm(D["roof_18650"])))
-    R.append(("30A ESC", sz(e[3] - e[0], e[4] - e[1], e[5] - e[2]), "X %s..%s, Y %s..%s, Z %s..%s" % (mm(e[0]), mm(e[3]), mm(e[1]), mm(e[4]), mm(e[2]), mm(e[5])),
-              "rail %s · LiPo %s%s" % (mm(P.RAIL_Y0 - e[4]), mm(gap1d(lb[1], lb[4], e[1], e[4])),
+    R.append(("30A ESC (on edge)", sz(e[3] - e[0], e[5] - e[2], e[4] - e[1]), "X %s..%s, Y %s..%s, Z %s..%s" % (mm(e[0]), mm(e[3]), mm(e[1]), mm(e[4]), mm(e[2]), mm(e[5])),
+              "rail %s · 18650 %s · roof +%s · 02 +%s%s" % (mm(P.RAIL_Y0 - e[4]), mm(gap1d(e[1], e[4], -c["hw"], c["hw"])), mm(D["roof_esc"]),
+                                          mm(D["esc_02"]),
                                           (" · 18650 −%s" % mm(flags["ESC"][3] - flags["ESC"][1])) if "ESC" in flags else "")))
-    R.append(("5V UBEC (allocated)", "≤ %s" % sz(u[3] - u[0], u[4] - u[1], u[5] - u[2]), "X %s..%s, Y %s..%s" % (mm(u[0]), mm(u[3]), mm(u[1]), mm(u[4])),
-              "rail %s · 18650 %s" % (mm(P.RAIL_Y0 + u[1]), mm(gap1d(u[1], u[4], -c["hw"], c["hw"])))))
+    R.append(("5V UBEC (on edge)", sz(u[3] - u[0], u[5] - u[2], u[4] - u[1]), "X %s..%s, Y %s..%s, Z %s..%s" % (mm(u[0]), mm(u[3]), mm(u[1]), mm(u[4]), mm(u[2]), mm(u[5])),
+              "rail %s · 18650 %s · roof +%s · 02 +%s" % (mm(P.RAIL_Y0 + u[1]), mm(gap1d(u[1], u[4], -c["hw"], c["hw"])), mm(D["roof_ubec"]), mm(D["ubec_02"]))))
     R.append(("3.3V LDO (allocated)", "≤ %s" % sz(lo[3] - lo[0], lo[4] - lo[1], lo[5] - lo[2]), "X %s..%s, Y %s..%s" % (mm(lo[0]), mm(lo[3]), mm(lo[1]), mm(lo[4])),
               "UBEC %s · 18650 %s · Nano %s" % (mm(lo[0] - u[3]), mm(gap1d(lo[1], lo[4], -c["hw"], c["hw"])), mm(gap1d(lo[0], lo[3], nb[0], nb[3])))))
     R.append(("REAR DRIVETRAIN & TAIL  X %s..%s" % (mm(D["xmin"]), mm(P.BATTERY_BAY[0])),))
     R.append(("02 motor / axle bulkhead", bsz(mb), "X %s..%s, Y ±%s" % (mm(mb[0][0]), mm(mb[1][0]), mm(mb[1][1])),
               "roof +%s (closest of all)" % mm(D["roof_02"][0])))
-    R.append(("A2212 / RS2205 motor", "Ø28 × 25 (+shaft)", "(%s, −13..12, %s) / (%s, %s)" % (mm(mx28), mm(mz28), mm(mx31), mm(mz31)),
+    R.append(("A2212 motor @ CD 28", "Ø28 × 25 (+shaft)", "(%s, −13..12, %s)" % (mm(mx28), mm(mz28)),
               "axle %s · spur plane %s · roof +%s" % (mm(D["bell_axle"]), mm(D["bell_spur"]), mm(D["roof_motor"]))))
+    tip, (t0, t1) = P.rs2205_shaft_tip_y(), P.rs2205_nut_trap_y()
+    R.append(("RS2205 2300KV @ CD 31", "Ø%s × %s + %s M5" % (mm(P.RS2205_OD), mm(P.RS2205_BODY_H), mm(P.RS2205_SHAFT_L)),
+              "(%s, %s..%s, %s)" % (mm(mx31), mm(P.MOTOR_PLATE_Y[1]), mm(P.MOTOR_PLATE_Y[1] + P.RS2205_BODY_H), mm(mz31)),
+              "shaft tip Y %s in 03b nut trap %s..%s · spur plane %s · leads Y %s" % (
+                  mm(tip), mm(t0), mm(t1), mm(P.SPUR_Y0 - P.MOTOR_PLATE_Y[1] - P.RS2205_BODY_H), mm(P.rs2205_lead_exit_y()))))
     R.append(("03a/03b 14T pinion", "Ø%s × %s" % (mm(2 * D["pinion_tip"]), mm(P.GEAR_WIDTH)), "Y %s..%s on motor axis" % (mm(P.SPUR_Y0), mm(P.SPUR_Y0 + P.GEAR_WIDTH)),
               "tip–root %s / %s (42T/48T)" % (mm(D["mesh_gap"][P.SPUR_TEETH], 2), mm(D["mesh_gap"][P.SPUR_TEETH_HT], 2))))
     R.append(("04 42T / 04b 48T spur", "Ø%s / Ø%s × %s" % (mm(2 * D["spur_tip"][P.SPUR_TEETH]), mm(2 * D["spur_tip"][P.SPUR_TEETH_HT]), mm(P.GEAR_WIDTH)),
@@ -1312,7 +1334,7 @@ def legend(x0, y0, x1):
     items = [(SHELL_EDGE, "shell silhouette (mesh)", "dash"), (CHASSIS_EDGE, "01a/01b chassis + rails", "fill"),
              (PRINT_EDGE, "printed 02/06/07/08/15", "fill"), (GEAR_EDGE, "gears (48T dashed)", "fill"),
              (PCB_EDGE, "PCB modules", "fill"), (CAM_EDGE, "ESP32-CAM + FPV head", "fill"),
-             (ESC_EDGE, "ESC + servos", "fill"), (PWR_EDGE, "UBEC / LDO allocation", "dash"),
+             (ESC_EDGE, "ESC + servos", "fill"), (PWR_EDGE, "UBEC (fill) / LDO alloc.", "dash"),
              (LIPO, "3S LiPo bay envelope", "dash"), (TEAL, "18650 + HW-288 option", "dash"),
              (ANT, "433 MHz antenna zone", "dash"), (RED, "interference (hatched)", "fill")]
     colw = (x1 - x0) / 4.0
@@ -1395,10 +1417,18 @@ def main():
     y = draw_table(D, 1668, 128, 2372)
     y = draw_checks(D, 1668, y + 14, 2372)
     y = legend(1668, y + 12, 2372)
+    tip, ceil = D["hc_pin"]
     notes = [
-        "Allocated (not modelled in parts.py): 5 V UBEC, 3.3 V LDO, 433 MHz antenna zone, 18650 pack (3 × Ø%s × %s cells)." % (mm(CELL_D), mm(CELL_L)),
+        "Measured parts: ESC %s×%s×%s and UBEC %s×%s×%s stand on edge; ESC sits ahead of the X −40 hatch clip." % (
+            mm(P.ESC_SIZE[0]), mm(P.ESC_SIZE[1]), mm(P.ESC_SIZE[2]), mm(P.UBEC_SIZE[0]), mm(P.UBEC_SIZE[1]), mm(P.UBEC_SIZE[2])),
+        "Ra-02 breakout %s × %s has no holes: double-sided foam tape on the 20 × 20 M2 standoff tops." % (
+            mm(P.RA02_PCB[0]), mm(P.RA02_PCB[1])),
+        "HC-SR04: straight header tips reach Z %s vs nose ceiling %s; bend the pins −X (rearward) first." % (
+            mm(tip[2], 2), mm(ceil)),
+        "18650: never mix 2200 mAh and 2900 mAh cells in one 3S pack (use one matched set).",
+        "Camera port in 11 stays the 8.5 mm FPC port; a 35 × 35 18-pin OV7670 board does not fit (decision pending).",
+        "Allocated (not in parts.py): 3.3 V LDO, 433 MHz antenna zone, 18650 pack (3 × Ø%s × %s)." % (mm(CELL_D), mm(CELL_L)),
         "Tyre band adds 1.6 mm radius: every ground clearance above grows by +1.6 on the road.",
-        "Nano / Ra-02 footprints are the parts.py stand-ins (45 × 18, 26 × 26) on 6 mm standoffs.",
     ]
     if D["flags"]:
         notes.insert(0, "18650 option at X %s..%s collides with the CAD Nano + ESC stand-ins (red): relocate them before fitting it." % (
