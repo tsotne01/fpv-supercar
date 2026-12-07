@@ -22,6 +22,8 @@ This build is designed as a **modular two-stage constructor**:
 | Bumper Limit Switch | `V-156-1C25` micro-switch | 1 | Hidden behind the front flex-lip bumper (`COM` → `GND`, `NO` → `D4`) for emergency throttle cut |
 | Lighting LEDs | 5 mm White LEDs (×2) + Red LED (×1) + 220 Ω resistors | 3 | Headlights (`A0`) and brake/status light (`A1`) |
 | Level Shifting Resistors | 1 kΩ + 2 kΩ (or 2.2 kΩ + 3.3 kΩ) × 4 channels | 8 | Protects 3.3 V `Ra-02` SPI inputs (`MOSI`, `SCK`, `NSS`, `RST`) from 5 V Nano |
+| 3.3 V Regulator (Ra-02) | `AMS1117-3.3` module, `HT7333` or `MCP1700-3302` (≥ 250 mA) + 10–100 µF and 100 nF caps | 1 | Feeds the `Ra-02` from the 5 V rail; the Nano `3V3` pin is too weak for TX peaks (see [wiring.md](wiring.md)) |
+| Small Passives (recommended) | 10 kΩ (ESC signal pull-down), 100 nF (bumper `D4` filter), 470–1000 µF / 10 V (servo rail) | 1 set | Optional noise / boot-glitch hardening |
 | Battery (Car) | 2S (7.4 V) or 3S (11.1 V) 1500–2200 mAh LiPo (`XT60`) | 1 | Use 2S for safer PLA gear life; 3S for maximum speed |
 | Optional Temp Sensor | `DHT22` (AM2302) | 1 | Disabled by default (`USE_DHT22 0` in `firmware/car/config.h`) |
 | Optional FPV Camera | 24-pin FPC Camera Head (`OV2640` / FPC `OV7670`) + `ESP32-CAM` | 1 | Camera lens seats in the shielded windshield port; Stage 2 `ESP32-CAM` board mounts flat on the electronics deck |
@@ -39,8 +41,11 @@ This build is designed as a **modular two-stage constructor**:
 | Joystick Module | Dual-axis analog joystick (`KY-023`) with push button | 1 | Y = throttle, X = steering, Push = headlights / spoiler / assist gestures |
 | Speed-Limit Dial | 10 kΩ linear rotary potentiometer | 1 | Smoothly caps power from 30 % (`ECO`) to 100 % (`RACE`) |
 | Display (Stage 1 / Pick One) | `0.96" SSD1306 I2C OLED` (default), `1.8" ST7735 SPI TFT`, or `5461AS` 7-seg | 1 | Uses snap-fit `18_controller_display_bezel.stl`; see [wiring.md](wiring.md) for pin maps (`5461AS` supports 4-digit w/ `74HC595` or 3-digit direct) |
-| Level Shifting Resistors | 1 kΩ + 2 kΩ (or 2.2 kΩ + 3.3 kΩ) × 4 channels | 8 | For 3.3 V `Ra-02` protection |
-| Controller Power | 5 V USB Power Bank or USB cable | 1 | Powers Nano + display + LoRa cleanly |
+| Level Shifting Resistors | 1 kΩ + 2 kΩ (or 2.2 kΩ + 3.3 kΩ) × 4 channels | 8 | For 3.3 V `Ra-02` protection (+3 pairs for `ST7735` `CS`/`DC`/`RST`) |
+| 3.3 V Regulator (Ra-02) | `HT7333` / `MCP1700-3302` (low dropout, best on USB) or `AMS1117-3.3` + 10–100 µF and 100 nF caps | 1 | Nano `3V3` pin is not used |
+| Display Passives | 7-seg: 1 kΩ × 7–8 (one per **segment**); 3-digit mode: + 10 kΩ pull-up on `A6` | 1 set | Never 220 Ω on a directly driven 5461AS: one digit pin would sink ~95 mA |
+| Power Switch (Optional) | `MTS-102` SPDT mini toggle (Ø6 mm bushing) | 1 | Fits the CAD mode-toggle hole; wired as a 5 V power switch, **no firmware pin** |
+| Controller Power | 5 V USB Power Bank or USB cable | 1 | ≥ 1 A, without low-load auto-off; powers Nano + display + LoRa LDO |
 
 ---
 

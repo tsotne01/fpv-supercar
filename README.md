@@ -17,7 +17,7 @@ An open-source, **1:12 PLA-printable brushless RC supercar** and ergonomic handh
 - **Tool-Free Trackside Service:**
   - Canopy hatch (`11`), Kamm-tail cover (`11b`), and Venturi side skirts (`12`) use **zero screws** (`30 × M3` fasteners total across the entire structural chassis, down from `47`).
 - **433 MHz LoRa (`Ra-02` / SX1278) Telemetry Link & Multi-Display Controller:**
-  - Bidirectional `433.92 MHz` control + live telemetry (speed limit %, obstacle distance, active flap state, battery/failsafe status, RSSI/SNR) with CRC-verified protocol packets and automatic `250 ms` neutral-throttle failsafe.
+  - Bidirectional `433.92 MHz` control + live telemetry (speed limit %, obstacle distance, active flap state, battery/failsafe status, RSSI/SNR) with CRC-verified protocol packets and automatic `450 ms` neutral-throttle failsafe.
   - Supports **Arduino Nano (`ATmega328P`)** and **USB-C `LGT8F328P` clones** (16 MHz guarded car build), plus 6 selectable controller display modes (`0.96" OLED`, `1.8" ST7735 TFT`, `5461AS` 7-seg 3-digit direct or 4-digit via `74HC595`, Serial, or Headless).
 - **Elegoo Neptune 4 Ready Out of the Box:**
   - All 23 STLs (26 printed instances) pack cleanly onto **7 pre-tuned Elegoo Neptune 4 (`225 × 225 mm`) plates**: **`787.34 g PLA`** total (**Car:** `641.83 g` / `34h 12m`, **Controller:** `145.51 g` / `3h 49m`).
@@ -36,6 +36,7 @@ An open-source, **1:12 PLA-printable brushless RC supercar** and ergonomic handh
 ![Aero DoD Scorecard](docs/images/aero_dod_report.png)
 ![Ergonomic Controller CAD](docs/images/controller_preview.png)
 ![Neptune 4 Packed Plates](docs/images/neptune4_plates_preview.png)
+![Full Wiring Schematic](docs/images/wiring_diagram.png)
 
 </details>
 

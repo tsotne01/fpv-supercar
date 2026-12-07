@@ -1,10 +1,50 @@
 # Wiring Guide & Electrical Schematics — `fpv-supercar`
 
+![Full Wiring Schematic](images/wiring_diagram.png)
+
+*Regenerate with `python cad/render_wiring.py`. Every pin in this guide is taken from
+[`firmware/car/config.h`](../firmware/car/config.h) and
+[`firmware/controller/config.h`](../firmware/controller/config.h). If you change a pin
+there, update this page and the renderer as well.*
+
 > [!CAUTION]
-> **Read these three hardware rules before powering anything on:**
-> 1. **Never power a `Ra-02` LoRa module without an antenna connected** to its U.FL / IPEX port — transmitting into an open RF port can permanently damage the SX1278 PA stage.
-> 2. **`Ra-02` is a 3.3 V device** (`VCC` max 3.7 V, SPI logic 3.3 V). Power it from `3.3 V` (or a dedicated 3.3 V LDO if brownouts occur) and use **resistor voltage dividers** on the 4 Arduino-to-LoRa output lines (`MOSI`, `SCK`, `NSS`, `RST`).
-> 3. **Disconnect the ESC red center wire (`+5 V`)** if using the external `5 V UBEC` (or check whether your ESC is OPTO). Never tie two separate 5 V regulators together!
+> **Five rules to check before anything gets power:**
+> 1. **Fit the 433 MHz antenna to every `Ra-02` before it gets power.** If the module
+>    transmits into an open U.FL/IPEX port, it can destroy the SX1278 power amplifier.
+>    To test failsafe, switch the controller off. Don't pull the antenna.
+> 2. **The `Ra-02` is a 3.3 V part.** Power it from a **dedicated 3.3 V LDO**, not from
+>    5 V. The 4 signals that go from the Nano into the module (`SCK`, `MOSI`, `NSS`,
+>    `RST`) each need a **1 kΩ / 2 kΩ divider**.
+> 3. **Cut or remove the red `+5 V` wire on the ESC servo lead.** On the car, the UBEC
+>    is the only 5 V source. Never connect two regulators in parallel.
+> 4. **The car's UBEC 5 V goes to the Nano `5V` pin, not `VIN`.** `VIN` feeds the
+>    Nano's own 5 V regulator, which needs about 6.5 V or more. Fed with 5 V, the rail
+>    sags to about 4 V and the board browns out.
+> 5. **Use one common ground.** LiPo −, ESC, UBEC, Nano, Ra-02, LDO, servos, HC-SR04,
+>    bumper switch and LEDs all share GND. In the schematic, every ground symbol is
+>    the same net.
+
+---
+
+## 0. Audit Summary: Things That Commonly Trip Builders Up
+
+These notes come from reading the firmware and CAD sources directly. Read them once
+before you start.
+
+| Topic | What the source says | What you do |
+|---|---|---|
+| **LoRa TX power** | `FPV_LORA_TX_POWER_DBM 10` (10 dBm on the Ra-02 `PA_BOOST` pin), 433.92 MHz, SF7 / 250 kHz | TX bursts draw tens of mA. At 17–20 dBm they draw roughly 90–120 mA. The Nano `3V3` pin comes from the USB chip and is **not** sized for this, so use an **AMS1117-3.3 / HT7333 / MCP1700-3302 LDO (≥ 250 mA)** from 5 V, with **10–100 µF + 100 nF** right at the Ra-02 `VCC` pin. On USB power (≈ 4.7 V after the Nano's diode), a low-dropout part (HT7333, MCP1700) has more margin than the AMS1117. |
+| **Nano `3V3` pin** | Not used by the firmware | Leave it **unconnected**. You can use it only for a quick bench check with a 100 µF cap. In that setup, brownouts show up as `LORA NOT FOUND` / `NO RF` or resets during TX. |
+| **MISO / DIO0 into the Nano** | Direct wires | A 3.3 V HIGH reads as HIGH on a 5 V AVR (threshold ≈ 3.0 V), but the margin is thin. If SPI is flaky, check the LDO output (it should be 3.3 V, not 3.0 V) or swap the dividers for a 74AHCT125 / 74LVC125 buffer module. |
+| **LGT8F328P clones** | `car/config.h` refuses to compile above 16 MHz | Board: *LGT8F328*, variant *328P-LQFP32*. Set **Clock Divider = 2 (16 MHz) on the car**. The controller works at 16 or 32 MHz. Install the **CH340** USB driver if no COM port appears. |
+| **LGT8F328P 3.3 V / 5 V jumper or switch** (some boards) | All dividers assume **5 V logic** | **Keep the board at 5 V.** At 3.3 V the dividers would drop the Ra-02 signals to ≈ 2.2 V, which is too low, and the 5 V `HC-SR04 ECHO` would overdrive a 3.3 V MCU. |
+| **LGT8F328P extra pads** (vendor-labelled `PE…`, `SWC`/`SWD`, `DAC`) | Not used | Leave them unconnected. `A6` is read with `analogRead()` only, so it works on both chips. |
+| **`CTRL_TOGGLE` (CAD)** | `cad/parts.py` cuts a Ø6.2 mm hole for an **MTS-102** toggle next to the speed pot. **`controller/config.h` assigns no pin to it.** | The toggle is an **optional power switch** in the power-bank 5 V lead (see Step 5). The firmware never reads it. If you don't want a switch, leave the hole empty or fit a blanking plug. It is **not** a "mode" input. ECO / SPORT / RACE come from the **speed pot**. |
+| **5461AS segment resistors** | `firmware/README.md`: 1 kΩ | **Use 1 kΩ on every segment line**, never on the digit commons. With 220 Ω, one digit pin would sink about 7 × 13 mA ≈ 95 mA, which is over the AVR's 40 mA absolute limit. The previous version of this page said 220–330 Ω, and that was wrong. If you want it brighter, drive the digits through NPN transistors and set `SEG_DIGIT_ACTIVE_LOW 0`. |
+| **3-digit mode re-uses `D2` / `D3`** | `DISPLAY_7SEG_3DIGIT`: `PIN_LORA_DIO0 -1`, button on `A6` | **Disconnect Ra-02 `DIO0` from `D2` and the joystick `SW` from `D3`** before you flash this mode. Those pins become digit drivers. If the old wires stay, the outputs fight the Ra-02 and the button. |
+| **ESC servo lead** | Forward-only, 1000–2000 µs, armed with 1000 µs for 3 s | Signal goes to `D3` and black goes to Nano GND. **Cut or remove the red wire.** Optional: put 10 kΩ from `D3` to GND so the ESC sees LOW while the Nano boots. |
+| **Kamm flap = "spoiler" in the firmware** | `PIN_SPOILER_SERVO 6`, `SPOILER_*_DEG` are **servo** degrees | The CAD flap travels 0–18°. Tune `SPOILER_DOWN/UP/AIRBRAKE_DEG` on the bench so the linkage never binds (see Step 3). |
+| **Failsafe** | `FAILSAFE_TIMEOUT_MS 450` | When the controller turns off, the car cuts throttle within **450 ms**. |
 
 ---
 
@@ -12,119 +52,226 @@
 
 ```mermaid
 flowchart LR
-    BAT["2S / 3S LiPo (XT60)<br/>7.4 V - 11.1 V"] -->|High Current| ESC["30A Brushless ESC"]
-    BAT -->|Input| UBEC["5V UBEC Regulator"]
-    ESC -->|3-Phase A/B/C| MOTOR["A2212 or RS2205<br/>Brushless Motor"]
+    BAT["2S / 3S LiPo (XT60)<br/>7.4 V - 12.6 V"] -->|High current| ESC["30A Brushless ESC<br/>(red +5V lead CUT)"]
+    BAT -->|Parallel tap| UBEC["5V UBEC (>= 3 A)"]
+    ESC -->|3-phase A/B/C| MOTOR["A2212 or RS2205<br/>Brushless Motor"]
 
-    UBEC -->|Clean 5V + GND| NANO["Arduino Nano (Car)<br/>5V / GND"]
+    UBEC -->|5V to Nano 5V pin, not VIN| NANO["Arduino Nano (Car)"]
     UBEC -->|5V + GND| MG90S["MG90S Steering Servo"]
     UBEC -->|5V + GND| SG90["SG90 Kamm-Flap Servo"]
+    UBEC -->|5V| LDO["3.3V LDO + 10-100uF"]
+    LDO -->|3.3V| LORA["Ra-02 433 MHz + Antenna"]
 
     NANO -->|D3 PWM| ESC
     NANO -->|D5 PWM| MG90S
     NANO -->|D6 PWM| SG90
-    NANO -->|D7/D8| US["HC-SR04 Ultrasonic<br/>(Flush 20deg Eyes)"]
-    NANO -->|D4| BUMP["V-156-1C25 Switch<br/>(Hidden Flex Lip)"]
-    NANO -->|SPI + Voltage Dividers| LORA["LoRa Ra-02 (3.3V)<br/>433 MHz + Antenna"]
+    NANO -->|D7 / D8| US["HC-SR04"]
+    BUMP["V-156-1C25 (NO/COM)"] -->|D4 active LOW| NANO
+    NANO -->|SPI via 1k/2k dividers| LORA
+    NANO -->|A0 / A1 via 220 ohm| LEDS["Headlights x2 / Brake LED"]
 ```
 
 ---
 
-## 2. LoRa `Ra-02` 5 V ↔ 3.3 V Level Shifting
-
-Arduino Nano pins output **5 V**, whereas the `Ra-02` SX1278 inputs tolerate **3.3 V** max. Build this simple resistor divider for each of the **4 signals going from Nano → Ra-02** (`MOSI D11`, `SCK D13`, `NSS D10`, `RST D9`):
+## 2. Ra-02 5 V → 3.3 V Level Shifting (Car **and** Controller)
 
 ```text
-  Arduino Pin (5 V) ────[ 1 kΩ (or 2.2 kΩ) ]────┬────▶ Ra-02 Input (3.3 V)
-                                                │
-                                          [ 2 kΩ (or 3.3 kΩ) ]
-                                                │
-                                               GND
+  Nano pin (5 V) ──[ 1 kΩ ]──┬──▶ Ra-02 input (3.33 V)      alt: 2.2 kΩ / 3.3 kΩ → 3.0 V
+                             │
+                          [ 2 kΩ ]
+                             │
+                            GND
 ```
 
-- **Nano `MISO` (`D12`) ← `Ra-02 MISO`:** Direct wire (3.3 V HIGH is reliably read as HIGH by 5 V ATmega328P/LGT8F328P).
-- **Nano `DIO0` (`D2`) ← `Ra-02 DIO0`:** Direct wire (input on Nano).
-- **`Ra-02 VCC`:** Connect to **`3.3 V`** (and add a 10 µF – 100 µF decoupling capacitor between `3.3 V` and `GND` close to the module if you see reset drops during TX).
-
----
-
-## 3. Car Unit Wiring (`firmware/car/config.h`)
-
-### Pin Map
-
-| Arduino Nano Pin | Direction | Connected Module / Pin | Notes |
-|---|---|---|---|
-| `D2` | Input | `Ra-02 DIO0` | RxDone flag (polled) |
-| `D3` | Output (PWM) | `ESC` Signal (White/Yellow) | Connect ESC `GND` to common `GND`; **leave ESC red `+5V` disconnected** if using UBEC |
-| `D4` | Input (`INPUT_PULLUP`) | `V-156-1C25` `NO` terminal | Wire `COM` terminal to `GND` (active LOW on impact) |
-| `D5` | Output (PWM) | `TowerPro MG90S` Signal | Servo `+5V` and `GND` go to **5 V UBEC**, not Nano 5V pin |
-| `D6` | Output (PWM) | `SG90` Kamm Flap Signal | Actuates flush rear aero flap; servo `+5V` and `GND` go to **5 V UBEC** |
-| `D7` | Output | `HC-SR04 TRIG` | Ultrasonic trigger |
-| `D8` | Input | `HC-SR04 ECHO` | Ultrasonic echo (`5 V` logic) |
-| `D9` | Output (via divider) | `Ra-02 RST` | 5 V → 3.3 V resistor divider |
-| `D10` | Output (via divider) | `Ra-02 NSS` | 5 V → 3.3 V resistor divider |
-| `D11` | Output (via divider) | `Ra-02 MOSI` | 5 V → 3.3 V resistor divider |
-| `D12` | Input | `Ra-02 MISO` | Direct 3.3 V → 5 V input |
-| `D13` | Output (via divider) | `Ra-02 SCK` | 5 V → 3.3 V resistor divider |
-| `A0` | Output | Front Headlight LEDs (+) | Through 220 Ω resistor to `GND` (use NPN transistor if > 20 mA) |
-| `A1` | Output | Rear Brake / Status LED (+) | Through 220 Ω resistor to `GND` |
-| `A2` | Input/Output (Optional) | `DHT22 DATA` | Only if `USE_DHT22 1`; requires 10 kΩ pull-up to `5 V` |
-| `5V` / `GND` | Power Input | `5V UBEC` Output (`+5V` / `GND`) | Common ground shared with LiPo, ESC, Nano, Servos, and Ra-02 |
-
-> [!WARNING]
-> **LGT8F328P USB-C Nano Clones (boards with `PE1`/`PEC` pins):**
-> In Arduino IDE, select **Tools → Clock Divider → `2` (16 MHz)** for the car firmware! At the default 32 MHz clock, the AVR `Servo` library timer overflows and drives the ESC/servos at ~280 Hz instead of 50 Hz. `car/config.h` enforces this at compile time.
-
----
-
-### Antenna & Stage 2 FPV Notes (Car & Controller)
-- **433 MHz `Ra-02` Antenna Placement:** PLA plastic is **RF-transparent at 433 MHz**. An internal helical spring antenna or a U.FL → PCB/wire dipole mounted longitudinally under the rear hatch/canopy works reliably at 100–300+ m range with zero aerodynamic drag or crash exposure. Only keep the antenna element away from carbon-fiber tape, large LiPo cells, or motor phase wires. If you use an external SMA whip instead, drill the controller `Ø6.5 mm` SMA bulkhead knock-out cleanly.
-- **Stage 2 FPV (`ESP32-CAM` + 3.5" Controller TFT):** Route the `24-pin FPC` ribbon through the shielded windshield port slit, seat the camera lens in the `11_canopy_battery_hatch.stl` shroud, and velcro/bolt the `ESP32-CAM` board flat onto the rear electronics deck (`5 V` from UBEC, independent of the Nano). On the controller side, removing the snap-in `18_controller_display_bezel.stl` reveals the native `3.5" 320×480 SPI TFT` window ready for an `ESP32`.
-
----
-
-## 4. Handheld Controller Wiring (`firmware/controller/config.h`)
-
-### Shared Connections (All Display Modes)
-
-| Arduino Nano Pin | Connected Module / Pin | Notes |
+| Ra-02 pin | Nano pin | Through divider? |
 |---|---|---|
-| `D9` | `Ra-02 RST` | Through 5 V → 3.3 V divider |
-| `D10` | `Ra-02 NSS` | Through 5 V → 3.3 V divider |
-| `D11` | `Ra-02 MOSI` | Through 5 V → 3.3 V divider |
-| `D12` | `Ra-02 MISO` | Direct wire |
-| `D13` | `Ra-02 SCK` | Through 5 V → 3.3 V divider |
-| `A0` | Joystick `VRY` (Throttle) | Powered from `5 V` & `GND` |
-| `A1` | Joystick `VRX` (Steering) | Powered from `5 V` & `GND` |
-| `A2` | Speed-Limit Potentiometer Wiper | Outer pins to `5 V` and `GND` |
-| `USB` | 5 V Power Bank / USB Port | Powers Nano + display + peripherals |
+| `SCK` | `D13` | **yes** |
+| `MOSI` | `D11` | **yes** |
+| `NSS` | `D10` | **yes** |
+| `RST` | `D9` | **yes** |
+| `MISO` | `D12` | no, direct |
+| `DIO0` | `D2` | no, direct (**not wired** in controller mode `DISPLAY_7SEG_3DIGIT`) |
+| `3.3V` | **3.3 V LDO output** | add 10–100 µF + 100 nF at the module |
+| `GND` | common GND | — |
 
-### Display-Specific Pins (Choose `DISPLAY_MODE` in `firmware/controller/config.h`)
+The firmware runs SPI at 1 MHz (`LORA_SPI_HZ`), so edges stay clean through the
+dividers. While the Nano boots, its pins float and the 2 kΩ resistors hold `RST`
+low. That keeps the radio in reset until the firmware starts.
 
-#### Option A: `DISPLAY_OLED_SSD1306` (Default — Cleanest 2-Wire Wiring)
-- **`D2`** ← `Ra-02 DIO0`
-- **`D3`** ← Joystick `SW` button (other side to `GND`, uses internal pull-up)
-- **`A4`** ↔ OLED `SDA`
-- **`A5`** → OLED `SCL`
-- OLED `VCC` → `5 V` (or `3.3 V` depending on module regulator), `GND` → `GND`
+---
 
-#### Option B: `DISPLAY_TFT_ST7735` (1.8" 160×128 SPI Color Dashboard)
-- **`D2`** ← `Ra-02 DIO0`
-- **`D3`** ← Joystick `SW` button
-- **`D6`** → TFT `RST`
-- **`D7`** → TFT `CS`
-- **`D8`** → TFT `DC` (`A0`/`RS`)
-- **`D11` (`MOSI`)** & **`D13` (`SCK`)** shared with `Ra-02` (connect TFT lines directly or via 1 kΩ series resistors if your 1.8" TFT module lacks 5 V level buffers; check `VCC`/backlight jumper on your red PCB!)
+## 3. Car Pin Map (`firmware/car/config.h`)
 
-#### Option C: `DISPLAY_7SEG_3DIGIT` (Direct-Drive `5461AS` — Zero Extra ICs)
-Uses 3 of the 4 digits on a `5461AS` common-cathode display without needing a `74HC595` shift register (Digit 4 left unconnected):
-- **`Ra-02 DIO0`**: **Leave unconnected** (firmware polls SPI automatically, freeing `D2`)
-- **Joystick `SW` button** → **`A6`** (analog-only pin: **add an external 10 kΩ pull-up resistor from `A6` to `5 V`**, button pulls `A6` to `GND`)
-- **Segments (`a..g`)** through **220 Ω–330 Ω current-limiting resistors**:
-  `a=D4`, `b=D5`, `c=D6`, `d=D7`, `e=D8`, `f=A3`, `g=A4`
-- **Digit Cathodes (1..3)**: `DIG1=D2`, `DIG2=D3`, `DIG3=A5`
+| Nano pin | Dir | Connects to | Notes |
+|---|---|---|---|
+| `D0` / `D1` | — | USB serial | Reserved. Don't use. |
+| `D2` | in | `Ra-02 DIO0` | Direct. RxDone flag, polled. |
+| `D3` | out | ESC signal (white/yellow) | ESC black goes to GND. **ESC red is cut.** Optional 10 kΩ from `D3` to GND. |
+| `D4` | in | `V-156-1C25` **`NO`** | `INPUT_PULLUP`. **`COM` → GND**, **`NC` left unconnected**. Active LOW. |
+| `D5` | out | `MG90S` signal (orange) | Servo red/brown go to the **UBEC** 5 V / GND. |
+| `D6` | out | `SG90` signal (orange) | Kamm flap (`PIN_SPOILER_SERVO`). Power from the **UBEC**. |
+| `D7` | out | `HC-SR04 TRIG` | |
+| `D8` | in | `HC-SR04 ECHO` | 5 V logic is fine on a 5 V Nano. |
+| `D9` | out | `Ra-02 RST` | 1k/2k divider |
+| `D10` | out | `Ra-02 NSS` | 1k/2k divider |
+| `D11` | out | `Ra-02 MOSI` | 1k/2k divider |
+| `D12` | in | `Ra-02 MISO` | Direct |
+| `D13` | out | `Ra-02 SCK` | 1k/2k divider. The on-board LED flickers, which is normal. |
+| `A0` | out | 2 × white headlight LEDs | **One 220 Ω per LED**: `A0 → 220 Ω → LED anode`, cathode → GND. About 8.6 mA each, ≈ 17 mA total. Use an NPN/MOSFET for anything brighter than 20 mA. |
+| `A1` | out | Red brake/status LED | `A1 → 220 Ω → LED → GND` (≈ 14 mA) |
+| `A2` | i/o | `DHT22 DATA` (optional) | Only with `USE_DHT22 1`. Add a 10 kΩ pull-up from DATA to 5 V. |
+| `A3`–`A7` | — | free | `A6` / `A7` are analog-only (e.g. a battery divider later). |
+| `5V` | power in | UBEC +5 V | **Not `VIN`.** |
+| `GND` | — | common GND | |
+| `3V3` | — | **leave unconnected** | Too weak for Ra-02 TX peaks |
 
-#### Option D: `DISPLAY_7SEG_5461AS` (Full 4-Digit via `74HC595` Shift Register)
-- **`D2`** ← `Ra-02 DIO0`, **`D3`** ← Joystick `SW` button
-- **`74HC595`**: `DS = D4`, `SH_CP = D5`, `ST_CP = D6` (`QA..QG` → segments `a..g` via 220 Ω resistors)
-- **Digit Cathodes (1..4)**: `DIG1=D7`, `DIG2=D8`, `DIG3=A3`, `DIG4=A4`
+**LED polarity:** `LED_ACTIVE_LEVEL HIGH` means the pin *sources* current (pin → resistor →
+LED → GND). If you wire the LEDs from 5 V into the pin instead, set it to `LOW`.
+
+---
+
+## 4. Controller Pin Map (`firmware/controller/config.h`)
+
+**Shared by every display mode:**
+
+| Nano pin | Connects to | Notes |
+|---|---|---|
+| `D9` / `D10` / `D11` / `D13` | `Ra-02 RST` / `NSS` / `MOSI` / `SCK` | 1k/2k dividers |
+| `D12` | `Ra-02 MISO` | direct |
+| `A0` | `KY-023 VRy` | throttle (forward only; pull fully back for E-STOP) |
+| `A1` | `KY-023 VRx` | steering |
+| `A2` | 10 kΩ pot wiper | speed limit 30–100 % (ECO ≤ 54, SPORT ≤ 84, RACE) |
+| `5V` | KY-023 `+5V`, pot end, OLED `VCC`, LDO `VIN` | the 5 V rail comes from the power bank through the Nano's USB jack |
+| `GND` | KY-023 `GND`, pot end, OLED `GND`, LDO, Ra-02 | common ground |
+| `USB` | 5 V power bank | ≥ 1 A. Pick one without low-load auto-off, because the controller only draws ≈ 60–120 mA. |
+
+**`KY-023` header** (left to right): `GND`, `+5V`, `VRx`, `VRy`, `SW`. Which way is X
+and which is Y depends on how you mount the module. If an axis works backwards, flip
+`JOY_X_INVERT` / `JOY_Y_INVERT` instead of re-wiring. Keep your hands off the stick at
+power-up, because the centre is auto-calibrated.
+
+**Pot:** if turning it clockwise lowers the speed limit, swap its two outer legs or set
+`POT_INVERT 1`.
+
+### Display-specific pins (choose `DISPLAY_MODE`; wire **one** display only)
+
+#### A · `DISPLAY_OLED_SSD1306` (default)
+- `D2` ← `Ra-02 DIO0`, `D3` ← joystick `SW` (other side is already GND on the KY-023; `INPUT_PULLUP`)
+- `A4` ↔ OLED `SDA`, `A5` → OLED `SCL` (I²C address `0x3C`)
+- OLED `VCC` → **5 V** (most 4-pin modules have their own regulator), `GND` → GND.
+  Free pins in this mode: `D4`–`D8`, `A3`, `A6`, `A7`.
+
+#### B · `DISPLAY_TFT_ST7735` (1.8" 160×128 SPI)
+- `D2` ← `DIO0`, `D3` ← `SW` (unchanged)
+- `D7` → TFT `CS`, `D8` → TFT `DC` (`A0`/`RS`), `D6` → TFT `RST`. **Put each one through its own 1k/2k divider** (3 extra pairs).
+- TFT `SDA` / `SCK` connect to the **3.3 V output node** of the existing `MOSI` / `SCK` dividers, so one divider feeds both modules.
+- TFT `VCC` → 5 V on red-PCB modules with the on-board regulator (check the `J1` jumper). `LED`/`BL` → 3.3 V, or 5 V through the module's series resistor (check your board).
+
+#### C · `DISPLAY_7SEG_3DIGIT` (5461AS direct, no IC)
+- **Ra-02 `DIO0`: not connected** (the firmware polls the radio). `D2` becomes digit 1.
+- **Joystick `SW` → `A6`**, plus an **external 10 kΩ pull-up from `A6` to 5 V**. `A6` has no internal pull-up.
+- Segments through **1 kΩ each**: `a=D4`, `b=D5`, `c=D6`, `d=D7`, `e=D8`, `f=A3`, `g=A4`
+- Digit commons (no resistor): `DIG1=D2`, `DIG2=D3`, `DIG3=A5`. Digit 4 is not connected.
+
+#### D · `DISPLAY_7SEG_5461AS` (4 digits via `74HC595`)
+- `D2` ← `DIO0`, `D3` ← `SW` (unchanged)
+- `74HC595`: `DS (14) = D4`, `SH_CP (11) = D5`, `ST_CP (12) = D6`, `OE (13) → GND`, `MR (10) → 5V`, `VCC (16) → 5V`, `GND (8) → GND`, 100 nF across VCC/GND
+- `QA..QG` → segments `a..g` through **1 kΩ each**. `QH` → `dp` is optional; the firmware never lights it.
+- Digit commons: `DIG1=D7`, `DIG2=D8`, `DIG3=A3`, `DIG4=A4`
+
+**5461AS pinout** (common cathode): digits 1–4 = pins `12, 9, 8, 6`;
+segments `a, b, c, d, e, f, g, dp` = pins `11, 7, 4, 2, 1, 10, 5, 3`.
+
+---
+
+## 5. Wire-by-Wire Assembly Checklists
+
+Work through the steps in order. **Do not plug in the LiPo until Step 6.** Use a
+multimeter set to continuity (beep) and DC volts.
+
+### Step 1 — Power rail (car)
+1. Make an XT60 pigtail that splits into **two parallel branches**: thick leads to the **ESC** `+`/`−`, and thin leads to the **UBEC input** `+`/`−`. Get the polarity right: red to red, black to black.
+2. Solder the **3 motor phase wires** from the ESC to the motor in any order. You fix the spin direction later by swapping any two of them.
+3. On the ESC's 3-pin servo lead: **cut the red wire back and insulate it with heat-shrink**, or pull its pin out of the housing.
+4. UBEC output **+5 V → Nano `5V`** and **UBEC GND → Nano `GND`**. Make this the 5 V / GND distribution point (a small perfboard strip or a Wago-style splice).
+5. From that same 5 V / GND point, run leads for: MG90S, SG90, HC-SR04 `VCC`/`GND`, the 3.3 V LDO `VIN`/`GND`, and the DHT22 if you fit one.
+   *Optional:* solder 470–1000 µF / 10 V across 5 V and GND near the servos.
+
+**Bench check (no LiPo, no USB):**
+- [ ] No continuity between LiPo `+` and `−` at the XT60.
+- [ ] No continuity between the 5 V point and GND.
+- [ ] Continuity between LiPo `−`, the ESC black signal wire, Nano `GND` and the UBEC output GND.
+- [ ] The ESC red lead is not connected to anything.
+- [ ] Nothing is connected to the Nano `VIN` pin.
+
+### Step 2 — Voltage dividers & Ra-02 (car, then repeat for the controller)
+1. Screw the **antenna** onto the Ra-02 first.
+2. Wire the 3.3 V LDO: `VIN` ← 5 V, `GND` ← GND, `VOUT` → Ra-02 `3.3V`. Solder **10–100 µF + 100 nF** across Ra-02 `3.3V`/`GND`, as close to the module as you can.
+3. Build four dividers. Each one is: Nano pin → **1 kΩ** → junction → Ra-02 pin, and junction → **2 kΩ** → GND.
+   - `D13 → 1k → [SCK] → 2k → GND`
+   - `D11 → 1k → [MOSI] → 2k → GND`
+   - `D10 → 1k → [NSS] → 2k → GND`
+   - `D9 → 1k → [RST] → 2k → GND`
+4. Direct wires: Ra-02 `MISO → D12` and Ra-02 `DIO0 → D2`. Skip `DIO0` on a controller built for mode C.
+5. Ra-02 `GND` → common GND. Leave the Nano `3V3` pin unused.
+
+**Bench check (USB only, Nano running, Ra-02 still unplugged or before you solder the module):**
+- [ ] LDO output reads **3.25–3.35 V**.
+- [ ] Each divider junction reads ≈ 3.3 V when its Nano pin is HIGH and ≈ 0 V when LOW. (Upload a blink sketch on the pin, or measure after the LoRa firmware starts: `NSS` idles HIGH ≈ 3.3 V and `RST` sits HIGH ≈ 3.3 V.)
+- [ ] No Ra-02 input pin ever measures more than **3.6 V**.
+
+### Step 3 — Drivetrain & servos (car)
+1. ESC signal (white/yellow) → `D3`. ESC black → GND.
+2. MG90S: orange → `D5`, red → **UBEC 5 V**, brown → GND.
+3. SG90 (Kamm flap): orange → `D6`, red → **UBEC 5 V**, brown → GND.
+4. Leave the servo horns **off** until the first power-up has centred the servos.
+
+**Bench check:**
+- [ ] No servo red wire goes to a Nano pin. All of them go to the UBEC 5 V point.
+- [ ] After flashing, the MG90S sits at `STEER_CENTER_DEG` (90°) and the SG90 at `SPOILER_DOWN_DEG` (20°). Now fit the horns so that the wheels point straight and the flap sits flush.
+- [ ] Sweep the flap through `SPOILER_UP_DEG` (70°) and `SPOILER_AIRBRAKE_DEG` (110°) by hand or in a test sketch. The CAD flap only travels 0–18°, so shorten the horn arm or lower those values until nothing binds.
+
+### Step 4 — Nose sensors & LEDs (car)
+1. **HC-SR04:** `VCC → 5V`, `TRIG → D7`, `ECHO → D8`, `GND → GND`.
+2. **V-156-1C25 bumper switch:** the terminals are moulded `C` (COM), `NO` and `NC`. **`COM → GND`**, **`NO → D4`**, and **`NC` stays unconnected**. If the markings are unreadable, use the meter: `NO` is the terminal that only beeps to `COM` while the lever is pressed. Use a twisted pair and keep it away from the motor phase wires. The firmware cuts throttle on the very first LOW sample, so electrical noise shows up as false (safe) stops. A 100 nF cap from `D4` to GND fixes that.
+3. **Headlights:** two white LEDs, **each with its own 220 Ω**: `A0 → 220 Ω → LED anode (long leg)`, cathode (short leg / flat side) → GND.
+4. **Brake LED:** `A1 → 220 Ω → red LED anode`, cathode → GND.
+5. *(Optional)* **DHT22:** `VCC → 5V`, `DATA → A2` with a 10 kΩ pull-up to 5 V, `GND → GND`. Then set `USE_DHT22 1`.
+
+**Bench check (USB only, car firmware running):**
+- [ ] The brake LED fast-blinks (no link yet) or slow-blinks for the first 3 s (ESC arming).
+- [ ] `D4` measures ≈ 5 V released and 0 V with the lever pressed.
+- [ ] With `DEBUG_SERIAL 1`, the serial monitor at 115200 shows `obst=` changing when you hold a hand in front of the nose. 65535 means no echo.
+
+### Step 5 — Controller inputs & display
+1. **Power:** connect the power bank's USB cable to the Nano USB jack. *If you want the CAD toggle as a power switch:* use a USB pigtail or breakout, run its 5 V through the **MTS-102** (middle pin + one outer pin) into the Nano `5V` pin, and take GND straight to `GND`. In that case, **set the switch to OFF before you plug in a PC USB cable**, so the two 5 V sources are never connected together.
+2. Ra-02 + LDO + 4 dividers exactly as in Step 2. Antenna first.
+3. **KY-023:** `GND → GND`, `+5V → 5V`, `VRx → A1`, `VRy → A0`, `SW → D3` (mode C: `SW → A6` + 10 kΩ to 5 V).
+4. **Speed pot (10 kΩ linear):** one outer leg → 5 V, the other outer leg → GND, wiper (middle) → `A2`.
+5. **Default display, SSD1306 OLED:** `VCC → 5V`, `GND → GND`, `SDA → A4`, `SCL → A5`. For another display, use the matching section in §4. The STL bezel `18_controller_display_bezel` takes either the OLED (4 × M2) or a 5461AS.
+
+**Bench check (USB only):**
+- [ ] The OLED shows `LIM` / mode within 1 s. `LORA NOT FOUND` / `NO RF` points to the LDO, the dividers, or `NSS`/`RST`.
+- [ ] Turning the pot moves `LIM` from 30 to 100 % (ECO → SPORT → RACE).
+- [ ] Click → `LIGHTS ON`. Double-click → `SPOILER UP`. Hold 0.8 s → `ASSIST OFF`/`ON`.
+- [ ] Pulling the stick fully back shows `STOP` / `E-STOP`.
+
+### Step 6 — First power-up with the LiPo
+1. Lift the car so the wheels hang free, and fit the antennas on both Ra-02s.
+2. Turn on the **controller first**, then plug in the LiPo.
+3. The ESC beeps, and the brake LED slow-blinks for 3 s (arming), then goes steady. The display shows `SAFE` until the stick is at 0.
+4. Push a little throttle: the wheels spin. Wrong direction? Swap any two motor phases.
+5. Failsafe test: **turn the controller off.** The motor must stop within 450 ms and the brake LED fast-blinks.
+6. Press the nose flex-lip: the throttle cuts immediately and the display shows `STOP`.
+
+**Uploading firmware while the LiPo is connected:** most Nano boards have a diode
+between the USB 5 V and the `5V` pin, but some LGT8F328P USB-C clones don't. Unplug
+the LiPo (or lift the wheels) when you flash firmware.
+
+---
+
+## 6. Antenna & Stage 2 Notes
+
+- **433 MHz antenna placement:** PLA is RF-transparent at 433 MHz. A helical spring or a U.FL wire / PCB dipole running lengthways under the rear hatch works well. Keep it away from carbon tape, the LiPo and the motor phase wires. For an SMA whip on the controller, use the top-edge notch in `16_controller_bottom`.
+- **Regulations:** 10 dBm at 433.92 MHz. Many regions also limit the duty cycle (e.g. 10 % in the EU). See `firmware/README.md` §3.
+- **Stage 2 FPV (separate system, no firmware in this repo yet):** the `ESP32-CAM` lies flat on the rear electronics deck on M3 standoffs. It takes **5 V + GND from the UBEC rail** and has no data wires to the Nano. The OV2640 FPC lens seats in the windshield cradle of `11_aero_teardrop_canopy_hatch.stl`. On the controller, remove `18_controller_display_bezel.stl` to expose the 3.5" 320×480 SPI TFT bay (4 × M3 bosses, 92 × 51 mm) for an `ESP32`. Because the ESP32 has 3.3 V logic, a Ra-02 wired to it needs **no dividers**.

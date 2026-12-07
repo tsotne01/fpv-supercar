@@ -97,7 +97,7 @@ Follow [wiring.md](wiring.md) for full pin tables and resistor voltage dividers:
    - Strap the 2S/3S LiPo into the `X -48..26` bay using two Velcro straps routed through the `01b` floor slots.
 2. **Handheld Controller (`plate_6` + `plate_7`):**
    - Snap `18_controller_display_bezel` into the `76 × 52 mm` window of `17_controller_top` (Stage 1) and fasten your `0.96" OLED` (`4 × M2 × 4 mm`) or press-fit the `5461AS` 7-seg / `1.8" ST7735` TFT.
-   - Mount the `KY-023` joystick (`4 × M3`), 10 kΩ speed-limit potentiometer, and mode switch inside `16_controller_bottom` / `17_controller_top`.
+   - Mount the `KY-023` joystick (`4 × M3`), 10 kΩ speed-limit potentiometer, and the optional `MTS-102` toggle (wired as a 5 V power switch — it has no firmware pin; see [wiring.md](wiring.md)) inside `16_controller_bottom` / `17_controller_top`.
    - Secure Nano + `Ra-02` (with antenna!) + `5 V` USB power-bank input inside `16_controller_bottom`, close the lid with **4 × `M3 × 10 mm`** corner screws.
 
 ---
@@ -112,7 +112,7 @@ Follow [wiring.md](wiring.md) for full pin tables and resistor voltage dividers:
    - **Steering Center & Throw:** Verify steering centers cleanly and adjust `STEER_MIN_US` / `STEER_MAX_US` in `firmware/car/config.h` if needed so front wheels never exceed **`±20°`** (`1.3 mm` clearance inside nose/hatch skirts). Install the centered `MG90S` horn once trimmed.
    - **Kamm Flap:** Verify `14_active_kamm_tail_flap` sits flush (`0°`) at idle and kicks smoothly up to `~18°` under braking / button toggle without binding.
    - **HC-SR04 Ultrasonic & Flex-Lip Switch:** Hold a hand `~30 cm` in front of the nose eyes (`HC-SR04`) to confirm obstacle slow-down/stop triggers, and gently press the right nose flank flex-lip (`1.1 mm` stroke) to confirm the hidden `V-156-1C25` cuts throttle immediately.
-   - **Failsafe Test:** Power **OFF** the controller (never unplug the antenna!) and confirm the car immediately drops to neutral throttle within the `250 ms` failsafe timeout.
+   - **Failsafe Test:** Power **OFF** the controller (never unplug the antenna!) and confirm the car immediately drops to neutral throttle within the `450 ms` failsafe timeout (`FAILSAFE_TIMEOUT_MS`).
 
 ---
 
