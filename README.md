@@ -20,7 +20,7 @@ An open-source, **1:12 PLA-printable brushless RC supercar** and ergonomic handh
   - Bidirectional `433.92 MHz` control + live telemetry (speed limit %, obstacle distance, active flap state, battery/failsafe status, RSSI/SNR) with CRC-verified protocol packets and automatic `450 ms` neutral-throttle failsafe.
   - Supports **Arduino Nano (`ATmega328P`)** and **USB-C `LGT8F328P` clones** (16 MHz guarded car build), plus 6 selectable controller display modes (`0.96" OLED`, `1.8" ST7735 TFT`, `5461AS` 7-seg 3-digit direct or 4-digit via `74HC595`, Serial, or Headless).
 - **Elegoo Neptune 4 Ready Out of the Box:**
-  - All 23 STLs (26 printed instances) pack cleanly onto **8 pre-tuned Elegoo Neptune 4 (`225 × 225 mm`) plates**: **`822.27 g PLA`** total (**Car:** `677.52 g` / `37h 39m`, **Controller:** `144.75 g` / `3h 48m`).
+  - All 23 STLs (26 printed instances) pack cleanly onto **8 pre-tuned Elegoo Neptune 4 (`225 × 225 mm`) plates**: **`829.67 g PLA`** total (**Car:** `682.57 g` / `37h 53m`, **Controller:** `147.10 g` / `3h 54m`).
 
 ---
 

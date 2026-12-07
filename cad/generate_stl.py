@@ -22,8 +22,13 @@ Then it runs the engineering checks (all hard failures):
     the keel meshes), diffuser angle, ground clearance; Kamm flap travel
   * packaging (``packaging_checks``): roof clearance over every internal
     component, LiPo / electronics envelopes, FPV camera view cone + sight line
-  * modularity (``modularity_checks``): battery lift-out envelope, snap-fit
-    and tongue clearances, barb engagement, beam strain, bolt count
+  * modularity (``modularity_checks``): battery lift-out (nothing over the
+    18650 / LiPo footprints), snap-fit and tongue clearances, barb
+    engagement, beam strain, bolt count
+  * retention (``retention_checks``): Nano / Ra-02 snap cradles in 01a and 16
+    (pocket fit, M3 grid, flexed clip beams, case wall, bosses, USB-C run, TFT
+    header), 18650 saddle fit, Velcro slots, lap joint, ESC / UBEC U-cradles
+    (channel, pack, rail, clip beams, floor vents, lead ends), printability
 
 The script exits non-zero if any check fails.
 """
@@ -205,9 +210,8 @@ def design_checks():
               "pot body": [(P.CTRL_POT[0] + 8.5 * math.cos(k), P.CTRL_POT[1] + 8.5 * math.sin(k)) for k in range(0, 7)],
               "toggle": [(P.CTRL_TOGGLE[0] + 6.0 * math.cos(k), P.CTRL_TOGGLE[1] + 6.0 * math.sin(k)) for k in range(0, 7)],
               "TFT bay rim": [(cx + a * (bw / 2 + 1.2), cy + b * (bh / 2 + 1.2)) for a in (-1, 1) for b in (-1, 1)],
-              "Nano": [(P.CTRL_NANO[0] + a * 22.5, P.CTRL_NANO[1] + b * 9.0) for a in (-1, 1) for b in (-1, 1)],
-              "Ra-02": [(P.CTRL_RA02[0] + a * P.RA02_PCB[0] / 2, P.CTRL_RA02[1] + b * P.RA02_PCB[1] / 2)
-                        for a in (-1, 1) for b in (-1, 1)]}
+              "Nano cradle": _corners(mk.bbox(P.pcb_cradle(P.pcb_cradle_spec("ctrl_nano")))),
+              "Ra-02 cradle": _corners(mk.bbox(P.pcb_cradle(P.pcb_cradle_spec("ctrl_ra02"))))}
     worst = {k: max(P.ctrl_sdf(x, y) for x, y in v) for k, v in probes.items()}
     rim_vs_stick = (sx + pw / 2 < cx - bw / 2 - 1.2) or (sy + ph / 2 < cy - bh / 2 - 1.2)
     (mn, mx) = mk.bbox(P.controller_bottom())
@@ -218,6 +222,11 @@ def design_checks():
     msgs.append("INFO  Ackermann: kingpins +/-%.0f mm, wheelbase %.0f mm -> steering-arm angle %.1f deg"
                 % (P.KINGPIN_Y, P.FRONT_AXLE_X - P.REAR_AXLE_X, P.ACKERMANN_DEG))
     return msgs, fails
+
+
+def _corners(bb):
+    (x0, y0, _z0), (x1, y1, _z1) = bb
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
 def _dist_to_ring(p, ring):
@@ -538,7 +547,8 @@ def packaging_checks(asm=None):
     grid = [(x, y) for x in P.stations(x0, x1, 2.0) for y in P.stations(-hw, hw, 2.0)]
     bat = min(P.canopy_inner_z(x, y) for x, y in grid) - zt
     elec = []
-    for cx, cy, hx, hy in ((P.NANO_C[0], P.NANO_C[1], 22.5, 9.0), (P.RA02_C[0], P.RA02_C[1], P.RA02_PCB[0] / 2, P.RA02_PCB[1] / 2)):
+    for cx, cy, hx, hy in ((P.NANO_C[0], P.NANO_C[1], P.NANO_PCB[0] / 2, P.NANO_PCB[1] / 2),
+                           (P.RA02_C[0], P.RA02_C[1], P.RA02_CAR_PCB[0] / 2, P.RA02_CAR_PCB[1] / 2)):
         elec += [P.canopy_inner_z(x, y) for x in P.stations(cx - hx, cx + hx, 2.0) for y in P.stations(cy - hy, cy + hy, 2.0)]
     ele = min(elec) - P.ELECTRONICS_TOP
     # canopy-borne features (clips, tongues, camera cradle) vs non-chassis components, 0.5 mm margin
@@ -596,6 +606,13 @@ def packaging_checks(asm=None):
     return rows, fails, info
 
 
+def lift_out_footprints():
+    """(x0, y0, x1, y1) of the 3S 18650 + HW-288 pack and the LiPo option (render stand-in)."""
+    pk = P.PACK_18650
+    (lmn, lmx) = mk.bbox(P.hardware_dark())
+    return [(pk[0], pk[1], pk[3], pk[4]), (lmn[0], lmn[1], lmx[0], lmx[1])]
+
+
 def _verts_in(tris, x0, x1, y0, y1, z0, z1):
     return [p for t in tris for p in t if x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and z0 <= p[2] <= z1]
 
@@ -603,18 +620,20 @@ def _verts_in(tris, x0, x1, y0, y1, z0, z1):
 def modularity_checks(asm=None):
     """Tool-free covers: battery lift-out, snap / tongue clearances, beam strain, bolt count."""
     asm = asm or _assembly_dict()
-    # 1) battery lift-out envelope with the canopy off: nothing above the bay
+    # 1) battery lift-out with the canopy off and the Velcro undone: nothing (saddle fences, cradles,
+    #    lips) may reach over the footprint of either pack above the deck -> it drops / lifts straight in Z
     x0, x1, hw, _zt = P.BATTERY_BAY
     skip = {"canopy hatch", "glass", "battery", "camera", "lens"}       # the 11b tail cover stays on
     blockers = []
-    for label, (tris, _m) in asm.items():
-        if label in skip:
-            continue
-        for t in tris:
-            if (max(p[0] for p in t) > x0 and min(p[0] for p in t) < x1 and max(p[1] for p in t) > -hw and
-                    min(p[1] for p in t) < hw and max(p[2] for p in t) > P.CH_TOP + 0.05):
-                blockers.append(label)
-                break
+    for fx0, fy0, fx1, fy1 in lift_out_footprints():
+        for label, (tris, _m) in asm.items():
+            if label in skip or label in blockers:
+                continue
+            for t in tris:
+                if (max(p[0] for p in t) > fx0 + 0.05 and min(p[0] for p in t) < fx1 - 0.05 and max(p[1] for p in t) > fy0 + 0.05
+                        and min(p[1] for p in t) < fy1 - 0.05 and max(p[2] for p in t) > P.CH_TOP + 0.05):
+                    blockers.append(label)
+                    break
     # 2) snap clearances measured on the meshes
     can, pod = P.canopy(), P.side_pod_left()
     chassis = asm["chassis front"][0] + asm["chassis rear"][0]
@@ -652,7 +671,7 @@ def modularity_checks(asm=None):
     hatch_x = (P.CANOPY_SPLIT_X, P.CANOPY_X1)
     prev = P.FASTENERS_PREVIOUS
     rows = [
-        ("Battery lift-out envelope (canopy off)", "%d blocking parts" % len(blockers) + (" (%s)" % ", ".join(blockers) if blockers else ""),
+        ("Battery lift-out: 18650 pack + LiPo footprints", "%d blocking parts" % len(blockers) + (" (%s)" % ", ".join(blockers) if blockers else ""),
          "0", not blockers),
         ("Snap clip clearances (%d faces)" % len(gaps), "%.2f .. %.2f mm" % (min(gaps), max(gaps)), "0.20 .. 0.45",
          min(gaps) >= 0.20 - 1e-6 and max(gaps) <= 0.45 + 1e-6),
@@ -671,6 +690,145 @@ def modularity_checks(asm=None):
     fails = [r[0].strip() for r in rows if r[3] is False]
     info = {"gaps": (min(gaps), max(gaps)), "engage": (min(engage), max(engage)), "strain": max(strains),
             "bolts": (prev["total"], n_now), "covers": (prev["covers_11_12"], covers_now), "blockers": blockers}
+    return rows, fails, info
+
+
+# --------------------------------------------------------------------------
+# Measured-hardware retention: PCB snap cradles, 18650 saddle, ESC / UBEC edge cradles
+# --------------------------------------------------------------------------
+def _rect_gap(a, b):
+    """Plan gap between rectangles (x0, y0, x1, y1); negative = overlap depth."""
+    dx = max(b[0] - a[2], a[0] - b[2])
+    dy = max(b[1] - a[3], a[1] - b[3])
+    if dx < 0 and dy < 0:
+        return max(dx, dy)
+    return math.hypot(max(dx, 0.0), max(dy, 0.0))
+
+
+def _rect_circle_gap(r, c, rad):
+    qx, qy = min(max(c[0], r[0]), r[2]), min(max(c[1], r[1]), r[3])
+    return math.hypot(c[0] - qx, c[1] - qy) - rad
+
+
+def _plan(b):
+    return (b[0], b[1], b[3], b[4])
+
+
+def _beam_gap(rect):
+    """Plan clearance of rect to every 11 side-clip beam (both sides) deflected CLIP_FLEX inboard."""
+    best = 99.0
+    for bx0, bx1, face in P.side_clip_beams():
+        for s in (-1, 1):
+            ya, yb = sorted((s * (face - P.CLIP_FLEX), s * (face + P.SNAP_BEAM_T)))
+            best = min(best, _rect_gap(rect, (bx0, ya, bx1, yb)))
+    return best
+
+
+def _floating(boxes, bases):
+    """Boxes that neither stand on a base Z nor sit fully on top of another box (printing islands)."""
+    bad = 0
+    for b in boxes:
+        if any(abs(b[2] - z) < 1e-6 for z in bases):
+            continue
+        if not any(abs(o[5] - b[2]) < 1e-6 and o[0] <= b[0] + 1e-6 and o[1] <= b[1] + 1e-6 and o[3] >= b[3] - 1e-6
+                   and o[4] >= b[4] - 1e-6 for o in boxes if o is not b):
+            bad += 1
+    return bad
+
+
+def retention_checks():
+    """Snap cradles (01a, 16), 18650 saddle and ESC / UBEC edge cradles vs every neighbour."""
+    rows = []
+    cr = {w: P.pcb_cradle_spec(w) for w in ("car_nano", "car_ra02", "ctrl_nano", "ctrl_ra02")}
+    fp = {w: _plan(sum(mk.bbox(P.pcb_cradle(sp)), ())) for w, sp in cr.items()}
+    cboxes = {w: [b for _k, b in P.pcb_cradle_boxes(sp)] for w, sp in cr.items()}
+    t_walls = min(min(b[3] - b[0], b[4] - b[1]) for w in cr for k, b in P.pcb_cradle_boxes(cr[w]) if k in ("wall", "finger"))
+    strain = 0.0
+    for w, sp in cr.items():
+        pocket, top = P.cradle_pocket(sp)
+        pw, ph = pocket[2] - pocket[0], pocket[3] - pocket[1]
+        lx, ly = sp["size"] if sp["axis"] == "x" else sp["size"][::-1]
+        L = top - sp["z0"]
+        strain = max(strain, 100.0 * 1.5 * P.CRADLE_WALL * P.CRADLE_TAB / (L * L))
+        label = {"car_nano": "01a Nano", "car_ra02": "01a Ra-02", "ctrl_nano": "16 Nano", "ctrl_ra02": "16 Ra-02"}[w]
+        fit_ok = abs(pw - lx - 2 * P.CRADLE_FIT) < 1e-6 and abs(ph - ly - 2 * P.CRADLE_FIT) < 1e-6
+        rows.append(("%s cradle pocket / seat / rim" % label, "%.1f x %.1f (PCB %.0f x %.0f), Z %.1f / %.1f"
+                     % (pw, ph, lx, ly, sp["seat"], top), "+0.25 / side", fit_ok and top - sp["seat"] > P.NANO_PCB[2]))
+    # car cradles: M3 grid, flexed clip beams, battery, lap joint, ESP32-CAM deck above
+    m3 = min(_rect_circle_gap(fp[w], h, P.M3 / 2) for w in ("car_nano", "car_ra02") for h in P.M3_GRID)
+    beam = min(_beam_gap(fp[w]) for w in ("car_nano", "car_ra02"))
+    pk = P.PACK_18650
+    nano_pack = fp["car_nano"][0] - pk[3]
+    cam = P.CAM_BOARD[2] - P.cradle_pocket(cr["car_ra02"])[1]
+    rows.append(("01a cradles: M3 grid / clip beam / 18650", "%.1f / %.1f (1 mm flex) / %.1f mm" % (m3, beam, nano_pack),
+                 ">=1.5/>=1.0/>=0.5", m3 >= 1.5 and beam >= 1.0 and nano_pack >= 0.5))
+    rows.append(("01a Ra-02 cradle rim to ESP32-CAM deck", "%.1f mm (deck Z %.1f)" % (cam, P.CAM_BOARD[2]), ">= 3.0", cam >= 3.0))
+    # controller cradles: wall, bosses, USB-C run, TFT PCB + header above
+    sdf = {w: -max(P.ctrl_sdf(x, y) for x, y in ((fp[w][0], fp[w][1]), (fp[w][2], fp[w][1]), (fp[w][2], fp[w][3]),
+                                                  (fp[w][0], fp[w][3]))) - P.CTRL_WALL for w in ("ctrl_nano", "ctrl_ra02")}
+    boss = min(_rect_circle_gap(fp[w], b, 4.0) for w in ("ctrl_nano", "ctrl_ra02") for b in P.CTRL_BOSS)
+    ux, uw, _uz = P.CTRL_USB
+    notch = (ux - uw / 2, P._top_edge_y(ux) - P.CTRL_WALL, ux + uw / 2, P._top_edge_y(ux))
+    usb_n = min(_rect_gap(fp[w], notch) for w in ("ctrl_nano", "ctrl_ra02"))
+    x_end, yc = fp["ctrl_nano"][0], P.CTRL_NANO[1]
+    run = next(k * 0.1 for k in range(1, 600) if P.ctrl_sdf(x_end - k * 0.1, yc) > -P.CTRL_WALL)
+    hdr = P.TFT_HEADER_X - 1.27 - fp["ctrl_ra02"][2]
+    tft_z = P.CTRL_TOP - P.TFT_BOSS_H - 1.6 - max(P.cradle_pocket(cr[w])[1] for w in ("ctrl_nano", "ctrl_ra02"))
+    rows.append(("16 cradles: case wall / M3 boss / USB notch", "%.1f / %.1f / %.1f mm" % (min(sdf.values()), boss, usb_n),
+                 ">=0.5/>=2.0/>=2.0", min(sdf.values()) >= 0.5 and boss >= 2.0 and usb_n >= 2.0))
+    rows.append(("16 Nano USB-C run / Ra-02 to TFT header / TFT Z", "%.1f / %.1f / %.1f mm" % (run, hdr, tft_z),
+                 ">=15/>=2.0/>=10", run >= 15.0 and hdr >= 2.0 and tft_z >= 10.0))
+    rows.append(("Snap finger bump / peak strain", "%.1f mm / %.2f %%" % (P.CRADLE_TAB, strain), "<= 2.0 % (PLA)", strain <= 2.0))
+    # 18650 saddle
+    sad = P.battery_saddle_boxes()
+    fits = []
+    for name, _part, b in sad:
+        if name == "rear fence":
+            fits.append(pk[0] - b[3])
+        elif name == "side stop":
+            fits.append(min(abs(b[1]), abs(b[4])) - pk[4])
+        else:
+            fits.append(b[0] - pk[3])
+    ret = P.retention_boxes()
+    vw, vh = P.VELCRO_SLOT
+    slots = [(x - vw / 2, y - vh / 2, x + vw / 2, y + vh / 2) for x, y in P.VELCRO_SLOTS]
+    allp = [_plan(b) for _n, _p, b in ret] + [fp["car_nano"], fp["car_ra02"]]
+    velcro = min(_rect_gap(a, s) for a in allp for s in slots)
+    rows.append(("18650 saddle fit: rear / sides / front", "%.2f / %.2f / %.2f mm, H %.0f" % (fits[0], min(fits[1:3]), min(fits[3:]), P.SADDLE_H),
+                 "0.1 .. 0.5", all(0.1 <= f <= 0.5 for f in fits)))
+    lap_ok = all(b[3] <= -P.LAP + 1e-6 for _n, part, b in ret if part == "01b") and \
+        all(b[0] >= P.LAP - 1e-6 for _n, part, b in ret if part == "01a") and fp["car_nano"][0] >= P.LAP and fp["car_ra02"][0] >= P.LAP
+    rows.append(("Saddle / cradles vs Velcro slots, lap joint", "%.1f mm, %s" % (velcro, "outside X +/-%.0f" % P.LAP if lap_ok else "IN LAP"),
+                 ">= 1.0, outside", velcro >= 1.0 and lap_ok))
+    # ESC / UBEC edge cradles
+    for name, b, boxes in (("ESC", P.ESC_BOX, P.esc_cradle_boxes()), ("UBEC", P.UBEC_BOX, P.ubec_cradle_boxes())):
+        inner = [x for n, _p, x in boxes if "inner" in n]
+        outer = [x for n, _p, x in boxes if "outer" in n]
+        chan = min(abs(o[1] if b[1] > 0 else o[4]) for o in outer) - max(abs(i[4] if b[1] > 0 else i[1]) for i in inner)
+        g_pack = min(min(abs(i[1]), abs(i[4])) for i in inner) - pk[4]
+        g_rail = P.RAIL_Y0 - max(max(abs(o[1]), abs(o[4])) for o in outer)
+        g_beam = min(_beam_gap(_plan(x)) for _n, _p, x in boxes)
+        ends = min(min(x[0] for x in inner + outer) - b[0], b[3] - max(x[3] for x in inner + outer))
+        rows.append(("%s U-cradle channel / 18650 / rail" % name, "%.1f (module %.0f) / %.1f / %.1f mm" % (chan, abs(b[4] - b[1]), g_pack, g_rail),
+                     "+0.4 / >=0.5 / >=0.5", abs(chan - abs(b[4] - b[1]) - 2 * P.EDGE_FIT) < 1e-6 and g_pack >= 0.5 and g_rail >= 0.5))
+        if name == "ESC":
+            vents = [(x0 - r, yc - r, x1 + r, yc + r) for x0, x1, yc, r in P.esc_vent_slots()]
+            g_vent = min(_rect_gap(_plan(x), v) for _n, _p, x in boxes for v in vents)
+            spans = sorted({(x[0], x[3]) for _n, _p, x in boxes})
+            rows.append(("ESC ribs: X spans / clip beam / floor vents", "%s / %.1f / %.1f mm" % (
+                " + ".join("%.1f..%.1f" % sp for sp in spans), g_beam, g_vent), "no lap / >=1.0 / >=0.5", g_beam >= 1.0 and g_vent >= 0.5))
+        else:
+            n_out = len(outer)
+            rows.append(("UBEC ribs: clip beam / lead ends / outer pieces", "%.1f / %.1f mm / %d (broken at X %.0f)" % (
+                g_beam, ends, n_out, P.CANOPY_SIDE_CLIP_X[1]), ">=0.5 / >=2.0", g_beam >= 0.5 and ends >= 2.0))
+    allb = [b for _n, _p, b in ret] + [b for w in ("car_nano", "car_ra02") for b in cboxes[w]]
+    cb = [b for w in ("ctrl_nano", "ctrl_ra02") for b in cboxes[w]]
+    t_min = min(min(b[3] - b[0], b[4] - b[1]) for b in allb + cb)
+    floating = _floating(allb, (P.CH_TOP,)) + _floating(cb, (P.CTRL_FLOOR,))
+    rows.append(("Retention walls / ledges printable on the bed", "%d boxes, min %.1f mm (walls %.1f), %d floating" % (
+        len(allb) + len(cb), t_min, t_walls, floating), ">=1.2, 0 floating", t_min >= 1.2 - 1e-6 and floating == 0))
+    fails = [r[0].strip() for r in rows if r[3] is False]
+    info = {"beam": beam, "m3": m3, "velcro": velcro, "fits": fits, "strain": strain, "cam": cam, "run": run}
     return rows, fails, info
 
 
@@ -910,8 +1068,9 @@ def run_all_checks(max_dims):
     frows, ffails = flap_checks()
     mrows, mfails, minfo = modularity_checks(asm)
     vrows, vfails, vinfo = variant_a_checks(asm)
+    rrows, rfails, rinfo = retention_checks()
     return {"design": (msgs, dfails), "aero": (arows + frows, afails + ffails, ainfo), "variant": (vrows, vfails, vinfo),
-            "packaging": (prow, pfails, pinfo), "modularity": (mrows, mfails, minfo)}
+            "packaging": (prow, pfails, pinfo), "modularity": (mrows, mfails, minfo), "retention": (rrows, rfails, rinfo)}
 
 
 def export_and_verify(write=True):
@@ -981,11 +1140,12 @@ def main():
     _print_table("Packaging + FPV camera", res["packaging"][0])
     _print_table("Modularity: tool-free snap-fit covers", res["modularity"][0])
     _print_table("Variant A: sealed nose, hidden switch, boxed steering, lens port", res["variant"][0])
+    _print_table("Measured-hardware retention: snap cradles, 18650 saddle, ESC / UBEC edge cradles", res["retention"][0])
     dt = time.time() - t0
     print("\n%d parts, %d triangles, %.2f s" % (len(rows), sum(r[1] for r in rows), dt))
     for f in dfails:
         failures.append(("design", [f]))
-    for key in ("aero", "packaging", "modularity", "variant"):
+    for key in ("aero", "packaging", "modularity", "variant", "retention"):
         for f in res[key][1]:
             failures.append((key, [f]))
     if failures:
@@ -994,7 +1154,7 @@ def main():
             print("  %s: %s" % (fname, "; ".join(problems)))
         return 1
     print("All checks passed: STLs finite, positive volume, watertight, <= %g x %g x %g mm; gear clearance, "
-          "aero / ground-effect, packaging and snap-fit modularity DoD met." % lim)
+          "aero / ground-effect, packaging, snap-fit modularity and measured-hardware retention DoD met." % lim)
     return 0
 
 

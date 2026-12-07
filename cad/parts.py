@@ -106,15 +106,56 @@ ELECTRONICS_TOP = CH_TOP + 25.0     # Nano + Ra-02 envelope (25 mm above the dec
 
 # Electronics footprints (car frame)
 NANO_C = (35.0, -30.0)
-NANO_PITCH = (43.18, 15.24)
+NANO_PITCH = (43.18, 15.24)        # classic Nano M2 pattern: kept only as corner rest pads (+ M2 pilot)
 RA02_C = (40.0, 30.0)
-RA02_PITCH = 20.0                  # chassis M2 standoff square (kept so sliced plates stay drop-in)
+M3_GRID = [(x, y) for x in (26.0, 36.0, 46.0, 56.0) for y in (-12.0, 0.0, 12.0)]   # universal M3 grid in 01a
 
 # Real modules measured from the owner's parts (render stand-ins + blueprint).
+# Arduino Nano USB-C clone: 45 x 18 mm PCB (~47 mm over the USB-C shroud) with
+# PE0 / PE1 pads in the corners and NO M2 mounting holes.
+NANO_PCB = (45.0, 18.0, 1.6)       # L x W x t
+NANO_USB_SHROUD = 2.0              # USB-C receptacle overhangs the PCB end by ~2 mm
 # Ai-Thinker Ra-02 breakout: 19 x 25 mm blue PCB, IPEX pigtail, dual bottom pin
-# headers and NO corner holes.  It bridges the four 20 x 20 M2 standoffs
-# (19 mm along X rests on their inner halves) on double-sided foam tape.
-RA02_PCB = (19.0, 25.0, 1.6)       # X x Y x t
+# headers and NO corner holes.  In the car it lies 25 mm along X (clear of the
+# +Y hatch clip beam); in the controller 25 mm along Y (IPEX toward the SMA).
+RA02_PCB = (19.0, 25.0, 1.6)       # controller: X x Y x t
+RA02_CAR_PCB = (RA02_PCB[1], RA02_PCB[0], RA02_PCB[2])   # car: 25 along X x 19 along Y
+
+# Printed snap cradles for the hole-less PCBs (01a and 16).  The PCB drops on
+# end ledges / corner rest pads (centre open for solder joints and bent header
+# wires) inside a 1.4 mm wall pocket with +0.25 mm slip per side; two compliant
+# fingers (cut free by 0.8 mm slits) carry 0.4 mm snap bumps over its top edge.
+CRADLE_FIT = 0.25                  # slip fit per side round every PCB
+CRADLE_WALL = 1.4
+CRADLE_LIP = 1.0                   # wall rim above the PCB top face
+CRADLE_TAB = 0.4                   # inward snap bump over the PCB top edge
+CRADLE_TAB_L = 8.0                 # snap finger length (Nano); Ra-02 uses 6 mm
+CRADLE_SLIT = 0.8                  # slit either side of a snap finger (2 extrusion lines)
+NANO_SEAT_DZ = 6.0                 # PCB underside above the deck (car) / floor (controller: 5.0)
+NANO_USB_CUT = 13.0                # open USB-C end: plug overmold is ~12 x 6.5 mm
+RA02_NOTCH = 6.0                   # IPEX pigtail notch in both short end walls
+
+# 3S 18650 + HW-288 saddle: low vertical fences, 0.2 mm off the pack, so the
+# pack cannot slide in X / Y but still lifts straight out (+Z) once unstrapped.
+PACK_FIT = 0.2
+SADDLE_H = 7.0                     # Z CH_TOP .. CH_TOP + 7
+SADDLE_REAR_T = 1.5                # rear fence on 01b
+SADDLE_SIDE_T = 1.4                # side corner stops on 01b
+SADDLE_FRONT_T = 1.6               # front stops on 01a (ahead of the lap joint)
+SADDLE_REAR_Y = 28.0               # rear fence spans Y -28..+28 (corner gaps = lead exits)
+SADDLE_SIDE_X = 10.0               # side stops run X x0 .. x0 + 10
+SADDLE_FRONT_Y = (18.5, 30.0)      # |Y| of the front stops: the 36 mm LiPo option still passes between them
+VELCRO_SLOTS = [(xc, s * 21.0) for xc in (-38.0, -18.0) for s in (-1, 1)]   # 12 x 3 strap slots in 01b
+VELCRO_SLOT = (12.0, 3.0)
+
+# On-edge ESC / UBEC: twin vertical guide ribs (U-channels) standing on the deck.
+EDGE_RIB_T = 1.2
+EDGE_FIT = 0.2                     # per side
+ESC_RIB_H = 12.0                   # Z 12..24
+UBEC_RIB_H = 9.0                   # Z 12..21
+LAP_RIB_CLR = (1.5, 0.5)           # ESC ribs stop 1.5 mm behind / start 0.5 mm ahead of the lap joint
+UBEC_RIB_INSET = 3.0               # UBEC ribs stop 3 mm short of each end (JST leads exit freely)
+CLIP_FLEX = 1.0                    # 11 side-clip beams deflect ~1 mm inboard while the hatch is pressed on
 # 30A brushless ESC (heatsink + red PCB + green capacitor) and BlueSky 5 V UBEC
 # (heatshrink, red JST leads) stand on edge in the clear deck corridors between
 # the transverse 18650 pack (Y +/-32.5) and the rails (Y +/-45.5).  Both stay
@@ -356,15 +397,199 @@ def _lap_holes():
     return [hole(x, y, M3) for x, y in LAP_HOLES]
 
 
+# --------------------------------------------------------------------------
+# Retention for the measured electronics + battery (01a, 01b, 16)
+# --------------------------------------------------------------------------
+def side_clip_beams():
+    """(x0, x1, inner |Y| face) of every 11 / 11b side-clip beam (they hang inside the rails)."""
+    hw = SNAP_WIN_HALF_X - SNAP_CLR
+    return [(x - hw, x + hw, RAIL_Y0 - SNAP_CLR - SNAP_BEAM_T) for x in CANOPY_SIDE_CLIP_X]
+
+
+def _split_span(a, b, gaps, min_len=3.0):
+    """[a, b] minus the open intervals ``gaps``; pieces shorter than min_len are dropped."""
+    out = [(a, b)]
+    for g0, g1 in gaps:
+        nxt = []
+        for p, q in out:
+            if g1 <= p or g0 >= q:
+                nxt.append((p, q))
+                continue
+            if g0 > p:
+                nxt.append((p, g0))
+            if g1 < q:
+                nxt.append((g1, q))
+        out = nxt
+    return [(p, q) for p, q in out if q - p >= min_len]
+
+
+def pcb_cradle_spec(which):
+    """Parameters of one PCB snap cradle.  ``which``: car_nano, car_ra02, ctrl_nano, ctrl_ra02.
+
+    size = PCB (along, across) in the local frame whose 'along' axis is world X
+    (axis 'x') or world Y (axis 'y'); usb = +1 / -1 opens that 'along' end."""
+    if which == "car_nano":
+        return dict(name=which, c=NANO_C, size=NANO_PCB[:2], axis="x", z0=CH_TOP, seat=CH_TOP + NANO_SEAT_DZ,
+                    usb=1, notch=False, ledge=1.4, tab_l=CRADLE_TAB_L, pads=NANO_PITCH, pad_od=5.5)
+    if which == "car_ra02":
+        return dict(name=which, c=RA02_C, size=RA02_CAR_PCB[:2], axis="x", z0=CH_TOP, seat=CH_TOP + 6.0,
+                    usb=0, notch=True, ledge=1.2, tab_l=6.0, pads=None, pad_od=0.0)
+    if which == "ctrl_nano":
+        return dict(name=which, c=CTRL_NANO, size=NANO_PCB[:2], axis="x", z0=CTRL_FLOOR, seat=CTRL_FLOOR + 5.0,
+                    usb=-1, notch=False, ledge=1.4, tab_l=CRADLE_TAB_L, pads=NANO_PITCH, pad_od=5.0)
+    if which == "ctrl_ra02":
+        return dict(name=which, c=CTRL_RA02, size=(RA02_PCB[1], RA02_PCB[0]), axis="y", z0=CTRL_FLOOR,
+                    seat=CTRL_FLOOR + 5.0, usb=0, notch=True, ledge=1.2, tab_l=6.0, pads=None, pad_od=0.0)
+    raise ValueError(which)
+
+
+def cradle_pocket(sp):
+    """World (x0, y0, x1, y1) of the PCB pocket (PCB + CRADLE_FIT per side) and the wall top Z."""
+    a, b = sp["size"][0] / 2.0 + CRADLE_FIT, sp["size"][1] / 2.0 + CRADLE_FIT
+    cx, cy = sp["c"]
+    top = sp["seat"] + NANO_PCB[2] + CRADLE_LIP
+    if sp["axis"] == "x":
+        return (cx - a, cy - b, cx + a, cy + b), top
+    return (cx - b, cy - a, cx + b, cy + a), top
+
+
+def _cradle_rect(sp, u0, v0, u1, v1):
+    """Local (along u, across v) rectangle -> world (x0, y0, x1, y1); axis 'y' turns +90 deg: (u, v) -> (-v, u)."""
+    cx, cy = sp["c"]
+    if sp["axis"] == "x":
+        return (cx + u0, cy + v0, cx + u1, cy + v1)
+    return (cx - v1, cy + u0, cx - v0, cy + u1)
+
+
+def pcb_cradle_boxes(sp):
+    """[(kind, (x0, y0, z0, x1, y1, z1))] for every wall / finger / ledge of a PCB snap cradle."""
+    A, B = sp["size"][0] / 2.0 + CRADLE_FIT, sp["size"][1] / 2.0 + CRADLE_FIT
+    t, z0, seat = CRADLE_WALL, sp["z0"], sp["seat"]
+    _pocket, top = cradle_pocket(sp)
+    tl, sl = sp["tab_l"] / 2.0, CRADLE_SLIT
+    out = []
+
+    def add(kind, u0, v0, u1, v1, za, zb):
+        x0, y0, x1, y1 = _cradle_rect(sp, u0, v0, u1, v1)
+        out.append((kind, (x0, y0, za, x1, y1, zb)))
+    for s in (-1, 1):                                     # long walls, each with a free snap finger
+        v0, v1 = (B, B + t) if s > 0 else (-B - t, -B)
+        add("wall", -A - t, v0, -tl - sl, v1, z0, top)
+        add("finger", -tl, v0, tl, v1, z0, top)
+        add("wall", tl + sl, v0, A + t, v1, z0, top)
+    for e in (-1, 1):                                     # end walls + end ledges
+        u0, u1 = (A, A + t) if e > 0 else (-A - t, -A)
+        l0, l1 = (A - sp["ledge"], A) if e > 0 else (-A, -A + sp["ledge"])
+        if sp["usb"] == e:                                # open USB-C end: full-height cut-out
+            h = NANO_USB_CUT / 2.0
+            for va, vb in ((-B, -h), (h, B)):
+                add("wall", u0, va, u1, vb, z0, top)
+                add("ledge", l0, va, l1, vb, z0, seat)
+            continue
+        if sp["notch"]:                                   # IPEX pigtail notch down to the PCB underside
+            h = RA02_NOTCH / 2.0
+            add("wall", u0, -B, u1, B, z0, seat)
+            for va, vb in ((-B, -h), (h, B)):
+                add("wall", u0, va, u1, vb, seat, top)
+        else:
+            add("wall", u0, -B, u1, B, z0, top)
+        add("ledge", l0, -B, l1, B, z0, seat)
+    return out
+
+
+def _tab_profile(face, d, zc, top):
+    """Snap bump: flat 0.4 mm catch at zc over the PCB edge, lead-in chamfer up to the rim."""
+    return mk.ensure_ccw([(face + d * CRADLE_TAB, zc), (face - d * 0.3, zc), (face - d * 0.3, top),
+                          (face, top), (face + d * CRADLE_TAB, zc + 0.25)])
+
+
+def pcb_cradle(sp):
+    """Mesh of a PCB snap cradle (walls, fingers + bumps, ledges, optional M2 corner rest pads)."""
+    parts = []
+    for _kind, b in pcb_cradle_boxes(sp):
+        parts += box(*b)
+    A, B = sp["size"][0] / 2.0 + CRADLE_FIT, sp["size"][1] / 2.0 + CRADLE_FIT
+    _pocket, top = cradle_pocket(sp)
+    zc = sp["seat"] + NANO_PCB[2] + 0.1
+    tl = sp["tab_l"] / 2.0
+    cx, cy = sp["c"]
+    for s in (-1, 1):
+        if sp["axis"] == "x":                             # finger on the +/-Y wall, bump points -s*Y
+            parts += extrude(_tab_profile(cy + s * B, -s, zc, top), (), cx - tl, cx + tl, "yz", "snap_bump")
+        else:                                             # local v = +/-B is world x = cx -/+ B
+            parts += extrude(_tab_profile(cx - s * B, s, zc, top), (), cy - tl, cy + tl, "xz", "snap_bump")
+    if sp["pads"]:                                        # corner rest pads keep the classic M2 pattern usable
+        px, py = sp["pads"]
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                parts += _tube_at(cx + sx * px / 2, cy + sy * py / 2, sp["pad_od"], M2_PILOT, sp["z0"], sp["seat"])
+    return parts
+
+
+def battery_saddle_boxes():
+    """[(name, part, (x0, y0, z0, x1, y1, z1))]: rear fence + side stops on 01b, front stops on 01a."""
+    x0, y0, _z0, x1, y1, _z1 = PACK_18650
+    top = CH_TOP + SADDLE_H
+    out = [("rear fence", "01b", (x0 - PACK_FIT - SADDLE_REAR_T, -SADDLE_REAR_Y, CH_TOP, x0 - PACK_FIT, SADDLE_REAR_Y, top))]
+    for s in (-1, 1):
+        ya, yb = sorted((s * (y1 + PACK_FIT), s * (y1 + PACK_FIT + SADDLE_SIDE_T)))
+        out.append(("side stop", "01b", (x0, ya, CH_TOP, x0 + SADDLE_SIDE_X, yb, top)))
+    xf = max(LAP, x1 + PACK_FIT)
+    for s in (-1, 1):
+        ya, yb = sorted((s * SADDLE_FRONT_Y[0], s * SADDLE_FRONT_Y[1]))
+        out.append(("front stop", "01a", (xf, ya, CH_TOP, xf + SADDLE_FRONT_T, yb, top)))
+    return out
+
+
+def _edge_ribs(b, spans, h, name, part):
+    """Twin vertical ribs flanking an on-edge module box b over the X spans; an outer rib whose
+    face reaches into a flexed side-clip beam is broken round that clip."""
+    x0, y0, _z0, x1, y1, _z1 = b
+    s = 1 if y0 > 0 else -1
+    yin, yout = min(abs(y0), abs(y1)), max(abs(y0), abs(y1))
+    ribs = [("inner", yin - EDGE_FIT - EDGE_RIB_T, yin - EDGE_FIT), ("outer", yout + EDGE_FIT, yout + EDGE_FIT + EDGE_RIB_T)]
+    gaps = [(bx0 - 1.2, bx1 + 1.2) for bx0, bx1, _face in side_clip_beams()]
+    out = []
+    for side, ra, rb in ribs:
+        for xa, xb in spans:
+            pieces = _split_span(xa, xb, gaps) if side == "outer" else [(xa, xb)]
+            for p, q in pieces:
+                ya, yb = sorted((s * ra, s * rb))
+                out.append(("%s %s rib" % (name, side), part, (p, ya, CH_TOP, q, yb, CH_TOP + h)))
+    return out
+
+
+def esc_cradle_boxes():
+    """Split U-channel for the on-edge ESC: 01b behind the lap joint, 01a ahead of it."""
+    x0, x1 = ESC_BOX[0], ESC_BOX[3]
+    return (_edge_ribs(ESC_BOX, [(x0, -LAP - LAP_RIB_CLR[0])], ESC_RIB_H, "ESC", "01b") +
+            _edge_ribs(ESC_BOX, [(LAP + LAP_RIB_CLR[1], x1)], ESC_RIB_H, "ESC", "01a"))
+
+
+def ubec_cradle_boxes():
+    x0, x1 = UBEC_BOX[0], UBEC_BOX[3]
+    return _edge_ribs(UBEC_BOX, [(x0 + UBEC_RIB_INSET, x1 - UBEC_RIB_INSET)], UBEC_RIB_H, "UBEC", "01b")
+
+
+def retention_boxes(part=None):
+    """Every battery-saddle / edge-cradle box on the chassis, optionally only for part '01a' / '01b'."""
+    allb = battery_saddle_boxes() + esc_cradle_boxes() + ubec_cradle_boxes()
+    return [r for r in allb if part is None or r[1] == part]
+
+
+def esc_vent_slots():
+    """(x0, x1, yc, r) of the ESC floor vents: inside the ESC channel, clear of both ribs."""
+    return [(-33.0, -14.0, yc, 1.25) for yc in (36.5, 40.0)]
+
+
 def chassis_front():
     w, nw = CH_HALF_W, NARROW_HALF_W
     outline = [(LAP, -w), (NARROW_X0, -w), (NARROW_X1, -nw), (CH_FRONT - 5, -nw), (CH_FRONT, -nw + 5),
                (CH_FRONT, nw - 5), (CH_FRONT - 5, nw), (NARROW_X1, nw), (NARROW_X0, w), (LAP, w)]
     holes = []
     nano = [(NANO_C[0] + sx * NANO_PITCH[0] / 2, NANO_C[1] + sy * NANO_PITCH[1] / 2) for sx in (-1, 1) for sy in (-1, 1)]
-    ra02 = [(RA02_C[0] + sx * RA02_PITCH / 2, RA02_C[1] + sy * RA02_PITCH / 2) for sx in (-1, 1) for sy in (-1, 1)]
-    holes += [hole(x, y, M2_PILOT, 12) for x, y in nano + ra02]
-    holes += [hole(x, y, M3) for x in (26.0, 36.0, 46.0, 56.0) for y in (-12.0, 0.0, 12.0)]   # universal M3 grid
+    holes += [hole(x, y, M2_PILOT, 12) for x, y in nano]      # optional M2 through the Nano corner rest pads
+    holes += [hole(x, y, M3) for x, y in M3_GRID]                                               # universal M3 grid
     # MG90S steering servo pocket + ear posts
     bx, by = SERVO_SHAFT[0], SERVO_SHAFT[1] - SERVO_SHAFT_OFFSET
     holes.append(rect(bx - SERVO_BODY[0] / 2 - 0.3, by - SERVO_BODY[1] / 2 - 0.3,
@@ -382,8 +607,10 @@ def chassis_front():
     parts = plate + tongue + keels_front(holes + _lap_holes()) + switch_pad()
     for s in (-1, 1):
         parts += _rail(RAIL_FRONT_X[0], RAIL_FRONT_X[1], s)   # no drooping keeper hood; vertical lift hatch!
-    for x, y in nano + ra02:
-        parts += _tube_at(x, y, 5.5, M2_PILOT, CH_TOP, CH_TOP + 6.0)
+    parts += pcb_cradle(pcb_cradle_spec("car_nano"))            # hole-less USB-C Nano snap cradle (+ M2 rest pads)
+    parts += pcb_cradle(pcb_cradle_spec("car_ra02"))            # Ra-02 19 x 25 snap cradle, 25 mm along X
+    for _name, _part, b in retention_boxes("01a"):              # 18650 front stops + ESC front U-cradle
+        parts += box(*b)
     for x, y in ears:
         parts += mk.prism(rect(x - 3.0, y - 2.1, x + 3.0, y + 2.1), [hole(x, y, M2_PILOT, 12)],
                           CH_TOP, CH_TOP + 11.0, "servo_post")
@@ -395,11 +622,11 @@ def chassis_rear():
     outline = [(CH_REAR + 4, -w), (-LAP, -w), (-LAP, w), (CH_REAR + 4, w), (CH_REAR, w - 4), (CH_REAR, -w + 4)]
     holes = [rect(*GEAR_SLOT)]
     holes += [hole(x, y, M3) for x, y in PAD_HOLES + BRACKET_HOLES + DIFFUSER_OUTER_HOLES]
-    for xc in (-38.0, -18.0):                     # battery Velcro strap slots
-        for s in (-1, 1):
-            holes.append(rect(xc - 6.0, s * 21.0 - 1.5, xc + 6.0, s * 21.0 + 1.5))
-    for yc in (30.0, 35.0, 40.0):                 # ESC vents: exhaust into the low-pressure tunnel roof
-        holes.append(slot(-47.0, yc, -21.0, yc, 1.25, 6))
+    vw, vh = VELCRO_SLOT
+    for xc, yc in VELCRO_SLOTS:                   # battery Velcro strap slots
+        holes.append(rect(xc - vw / 2, yc - vh / 2, xc + vw / 2, yc + vh / 2))
+    for vx0, vx1, yc, r in esc_vent_slots():      # ESC vents under the ESC channel -> low-pressure tunnel roof
+        holes.append(slot(vx0, yc, vx1, yc, r, 6))
     for yc in (-8.0, -3.0, 2.0, 7.0):             # motor cooling vents
         holes.append(slot(-71.0, yc, -53.0, yc, 1.25, 6))
     plate = mk.prism(outline, holes, CH_Z0, CH_TOP, "chassis_rear")
@@ -407,6 +634,8 @@ def chassis_rear():
     parts = plate + tongue + keels_rear(holes)
     for s in (-1, 1):
         parts += _rail(RAIL_REAR_X[0], RAIL_REAR_X[1], s)
+    for _name, _part, b in retention_boxes("01b"):              # 18650 saddle + ESC rear U-cradle + UBEC cradle
+        parts += box(*b)
     return parts
 
 
@@ -1781,12 +2010,13 @@ TFT_WINDOW = (76.0, 52.0)                             # active-area opening
 TFT_BAY = (100.4, 58.4)                               # PCB locating rim (inside)
 TFT_HOLES = (92.0, 51.0)                              # 4 x M3 PCB bosses (MSP3520-style module)
 TFT_BOSS_H = 3.6
+TFT_HEADER_X = 46.0                                   # MSP3520 14-pin SPI header row (pins hang below the TFT PCB)
 CTRL_STICK = (-64.0, -27.0)                           # KY-023, left thumb
 CTRL_STICK_PCB = (34.0, 26.0)
 CTRL_POT = (62.0, -16.0)                              # speed-limit pot, right thumb
 CTRL_TOGGLE = (70.0, -36.0)                          # mode toggle (MTS-102, 6.2 mm), right thumb
-CTRL_NANO = (-22.0, 22.0)                             # Nano / ESP32 (43.18 x 15.24 M2 pattern)
-CTRL_RA02 = (30.0, 28.0)                              # Ra-02 19 x 25 breakout on the 20 x 20 M2 standoffs
+CTRL_NANO = (-22.0, 22.0)                             # USB-C Nano 45 x 18 snap cradle (+ M2 corner rest pads)
+CTRL_RA02 = (30.0, 28.0)                              # Ra-02 19 x 25 breakout snap cradle
 CTRL_SMA = (34.0, 7.0, 14.0)                          # top-edge notch: x centre, width, from Z
 CTRL_USB = (-34.0, 12.0, 8.0)                         # USB-C / power-bank cable exit: x, width, from Z
 BEZEL_PLUG = (75.6, 51.6)
@@ -1905,11 +2135,8 @@ def controller_bottom():
         parts += _ctrl_band(0.0, -CTRL_WALL, z0, z1, keep=keep if open_w else None)
     for x, y in CTRL_BOSS:
         parts += _tube_at(x, y, 8.0, 2.6, CTRL_FLOOR, CTRL_TOP)
-    for cx, cy, px, py in ((CTRL_NANO[0], CTRL_NANO[1], NANO_PITCH[0], NANO_PITCH[1]),
-                           (CTRL_RA02[0], CTRL_RA02[1], RA02_PITCH, RA02_PITCH)):
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                parts += _tube_at(cx + sx * px / 2, cy + sy * py / 2, 5.0, M2_PILOT, CTRL_FLOOR, CTRL_FLOOR + 5.0)
+    parts += pcb_cradle(pcb_cradle_spec("ctrl_nano"))           # hole-less USB-C Nano: USB end open toward -X
+    parts += pcb_cradle(pcb_cradle_spec("ctrl_ra02"))           # Ra-02 19 x 25, IPEX notches toward the SMA edge
     return parts
 
 
@@ -2149,18 +2376,29 @@ def hardware_blue():
     parts += cyl(SERVO_SHAFT[0], SERVO_SHAFT[1], 5.8, CH_Z0 + 22.5, TIE_ROD_Z - 0.6, 32)
     parts += box(*ESC_BOX)                                                            # 30A ESC 51 x 26 x 9, on edge (+Y corridor)
     parts += box(*UBEC_BOX)                                                           # 5 V UBEC 35 x 16 x 7, on edge (-Y corridor)
-    parts += box(NANO_C[0] - 22.5, NANO_C[1] - 9.0, CH_TOP + 6.0, NANO_C[0] + 22.5, NANO_C[1] + 9.0, CH_TOP + 7.6)
-    parts += ra02_breakout(RA02_C, CH_TOP + 6.0)                                      # Ra-02 19 x 25 breakout on foam tape
+    parts += nano_board(NANO_C, CH_TOP + NANO_SEAT_DZ, usb=1)                         # USB-C Nano in its snap cradle
+    parts += ra02_breakout(RA02_C, CH_TOP + 6.0, along_x=True)                        # Ra-02 25 x 19 in its snap cradle
     parts += box(*CAM_BOARD)                                                          # ESP32-CAM board
     parts += hcsr04_board()                                                           # HC-SR04 behind the eyes
     parts += hardware_sg90()                                                          # flap servo
     return parts
 
 
-def ra02_breakout(c, z0):
-    """Ai-Thinker Ra-02 breakout PCB (19 x 25 mm, no holes) centred on c, bottom at z0."""
-    pw, ph, pt = RA02_PCB
+def ra02_breakout(c, z0, along_x=False):
+    """Ai-Thinker Ra-02 breakout PCB (19 x 25 mm, no holes) centred on c, bottom at z0
+    (25 mm along Y, or along X with ``along_x``)."""
+    pw, ph, pt = RA02_CAR_PCB if along_x else RA02_PCB
     return box(c[0] - pw / 2.0, c[1] - ph / 2.0, z0, c[0] + pw / 2.0, c[1] + ph / 2.0, z0 + pt)
+
+
+def nano_board(c, z0, usb=1):
+    """USB-C Nano clone (45 x 18 x 1.6 PCB, no holes) + its USB-C shroud at the +X (usb=1) / -X end."""
+    l, w, t = NANO_PCB
+    parts = box(c[0] - l / 2, c[1] - w / 2, z0, c[0] + l / 2, c[1] + w / 2, z0 + t)
+    xe = c[0] + usb * l / 2
+    xa, xb = sorted((xe - usb * 7.0, xe + usb * NANO_USB_SHROUD))
+    parts += box(xa, c[1] - 4.5, z0 + t, xb, c[1] + 4.5, z0 + t + 3.3)
+    return parts
 
 
 def hcsr04_pin_tip(pin_len=8.0):
@@ -2371,7 +2609,7 @@ def controller_assembly(stage=2, explode=0.0):
     ant = cyl(ax, 22.0, 3.2, yt - 6.0, yt + 6.0, 24, axis="y") + cyl(ax, yt + 6.0, 4.0, 18.0, 96.0, 32)
     out.append(("antenna", ant, "black"))
     out.append(("usb lead", cyl(ux, 13.0, 2.4, _top_edge_y(ux) - 8.0, _top_edge_y(ux) + 22.0, 20, axis="y"), "black"))
-    pcb = box(CTRL_NANO[0] - 22.5, CTRL_NANO[1] - 9.0, CTRL_FLOOR + 5.0, CTRL_NANO[0] + 22.5, CTRL_NANO[1] + 9.0, CTRL_FLOOR + 6.6)
+    pcb = nano_board(CTRL_NANO, CTRL_FLOOR + 5.0, usb=-1)
     pcb += ra02_breakout(CTRL_RA02, CTRL_FLOOR + 5.0)                       # Ra-02 19 x 25 breakout
     pcb += box(sx - CTRL_STICK_PCB[0] / 2, sy - CTRL_STICK_PCB[1] / 2, z_lid - 6.6, sx + CTRL_STICK_PCB[0] / 2,
                sy + CTRL_STICK_PCB[1] / 2, z_lid - 5.0)

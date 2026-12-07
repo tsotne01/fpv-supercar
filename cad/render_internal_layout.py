@@ -9,8 +9,10 @@ functions of ``generate_stl.py`` (packaging / flap / diffuser checks), so the
 drawing follows the CAD when it changes.  Shell silhouettes are exact
 projections of the real meshes.  The ESC, UBEC, Ra-02 breakout and RS2205
 use the dimensions measured on the owner's parts (parts.ESC_BOX, UBEC_BOX,
-RA02_PCB, RS2205_*); items parts.py does not model (3.3 V LDO, 433 MHz
-antenna, 18650 pack) are drawn as labelled allocations.
+NANO_PCB, RA02_PCB, PACK_18650, RS2205_*); the printed snap cradles, 18650
+saddle and ESC / UBEC U-cradle ribs are drawn in orange from the same builders
+the STLs use.  Items parts.py does not model (3.3 V LDO, 433 MHz antenna) are
+drawn as labelled allocations.
 
 Drawn at 2x and downsampled.  Every text box and leader is registered and the
 script fails if any two labels overlap or a leader crosses a label.
@@ -391,12 +393,25 @@ def esc_box():
 
 
 def nano_box():
-    return (P.NANO_C[0] - 22.5, P.NANO_C[1] - 9.0, P.CH_TOP + 6.0, P.NANO_C[0] + 22.5, P.NANO_C[1] + 9.0, P.CH_TOP + 7.6)
+    l, w, t = P.NANO_PCB                              # hole-less USB-C clone in its 01a snap cradle
+    z0 = P.CH_TOP + P.NANO_SEAT_DZ
+    return (P.NANO_C[0] - l / 2, P.NANO_C[1] - w / 2, z0, P.NANO_C[0] + l / 2, P.NANO_C[1] + w / 2, z0 + t)
 
 
 def ra02_box():
-    (mn, mx) = mk.bbox(P.ra02_breakout(P.RA02_C, P.CH_TOP + 6.0))        # 19 x 25 breakout on foam tape
+    (mn, mx) = mk.bbox(P.ra02_breakout(P.RA02_C, P.CH_TOP + 6.0, along_x=True))   # 25 x 19 breakout in its snap cradle
     return mn + mx
+
+
+def cradle_rects():
+    """Plan footprints of the printed retention: PCB snap cradles + saddle / edge-cradle boxes."""
+    out = []
+    for w in ("car_nano", "car_ra02"):
+        (mn, mx) = mk.bbox(P.pcb_cradle(P.pcb_cradle_spec(w)))
+        out.append((w, (mn[0], mn[1], mx[0], mx[1])))
+    for name, _part, b in P.retention_boxes():
+        out.append((name, (b[0], b[1], b[3], b[4])))
+    return out
 
 
 def lipo_box():
@@ -753,9 +768,15 @@ def plan_view(D):
     rr = V.rect(rb[0], rb[1], rb[3], rb[4])
     alpha_rect(*rr, PCB, 200, outline=PCB_EDGE, width=1.3)
     for x, y in [(P.NANO_C[0] + sx * P.NANO_PITCH[0] / 2, P.NANO_C[1] + sy * P.NANO_PITCH[1] / 2)
-                 for sx in (-1, 1) for sy in (-1, 1)] + \
-                [(P.RA02_C[0] + sx * P.RA02_PITCH / 2, P.RA02_C[1] + sy * P.RA02_PITCH / 2) for sx in (-1, 1) for sy in (-1, 1)]:
+                 for sx in (-1, 1) for sy in (-1, 1)]:                       # optional M2 through the corner rest pads
         circle(V.x(x), V.y(y), 1.1 * SC, outline=(200, 240, 210), width=0.8)
+    # printed retention: snap-cradle walls round Nano / Ra-02, 18650 saddle, ESC / UBEC U-cradle ribs
+    for name, b in cradle_rects():
+        q = V.rect(*b)
+        if name.startswith("car_"):
+            d.rectangle((Pp(q[0]), Pp(min(q[1], q[3])), Pp(q[2]), Pp(max(q[1], q[3]))), outline=PRINT_EDGE, width=Pp(1.6))
+        else:
+            alpha_rect(*q, PRINT, 230, outline=PRINT_EDGE, width=0.8)
     sb = servo_box()
     sr = V.rect(sb[0], sb[1], sb[3], sb[4])
     alpha_rect(*sr, ESC_C, 200, outline=ESC_EDGE, width=1.3)
@@ -790,7 +811,8 @@ def plan_view(D):
     dashed((V.x(xmin) - 6, V.y(0)), (V.x(xmax) + 6, V.y(0)), (200, 120, 120), 0.8, (10, 3))
 
     # --- inside labels (only where they fit) ---
-    label_in_box(nr, ["ARDUINO NANO", "45 × 18 PCB", "(%s, %s)" % (mm(P.NANO_C[0]), mm(P.NANO_C[1]))])
+    label_in_box(nr, ["USB-C NANO (no holes)", "%s × %s snap cradle" % (mm(P.NANO_PCB[0] + 2 * P.CRADLE_FIT), mm(P.NANO_PCB[1] + 2 * P.CRADLE_FIT)),
+                      "(%s, %s)" % (mm(P.NANO_C[0]), mm(P.NANO_C[1]))])
     label_in_box(rr, ["Ra-02", "%s × %s" % (mm(rb[3] - rb[0]), mm(rb[4] - rb[1])), "(%s, %s)" % (mm(P.RA02_C[0]), mm(P.RA02_C[1]))])
     label_in_box((cr[0], V.y(-6.5), cr[2], V.y(-P.CAM_BOARD[4])),
                  ["ESP32-CAM", "%s × %s" % (mm(cb[3] - cb[0]), mm(cb[4] - cb[1])), "X %s..%s" % (mm(cb[0]), mm(cb[3]))],
@@ -1178,13 +1200,13 @@ def table_rows(D):
         mm(gap1d(nb[0], nb[3], sb[0], sb[3])), mm(pk["cradle_z"][0] - D["horn_b"][1][2]))))
     R.append(("08 tie rod + horn", bsz(tb), "X %s, Z %s..%s" % (mm(P.FRONT_AXLE_X - P.STEER_ARM), mm(P.TIE_ROD_Z), mm(P.TIE_ROD_Z + 3)),
               "under skirt arch Z %s: %s" % (mm(P.SKIRT_ARCH[2]), mm(P.SKIRT_ARCH[2] - P.TIE_ROD_Z - 3))))
-    nano_clr = "LiPo bay %s · roof env. +%s" % (mm(gap1d(nb[1], nb[4], lb[1], lb[4])), mm(pk["elec_roof"]))
+    nano_clr = "snap cradle · LiPo bay %s · roof +%s" % (mm(gap1d(nb[1], nb[4], lb[1], lb[4])), mm(pk["elec_roof"]))
     if ov_txt("Nano"):
         nano_clr = ov_txt("Nano") + " · roof +%s" % mm(pk["elec_roof"])
     R.append(("Arduino Nano", sz(nb[3] - nb[0], nb[4] - nb[1], nb[5] - nb[2]), "(%s, %s), Z %s..%s" % (mm(P.NANO_C[0]), mm(P.NANO_C[1]), mm(nb[2]), mm(nb[5])),
               nano_clr))
     R.append(("LoRa Ra-02 breakout (433 MHz)", sz(rb[3] - rb[0], rb[4] - rb[1], rb[5] - rb[2]), "(%s, %s), Z %s..%s" % (mm(P.RA02_C[0]), mm(P.RA02_C[1]), mm(rb[2]), mm(rb[5])),
-              "no holes: foam tape on M2 standoffs · LiPo bay %s · CAM above +%s" % (mm(gap1d(rb[0], rb[3], lb[0], lb[3])), mm(cb[2] - rb[5]))))
+              "snap cradle + IPEX notch · LiPo bay %s · CAM +%s" % (mm(gap1d(rb[0], rb[3], lb[0], lb[3])), mm(cb[2] - rb[5]))))
     R.append(("433 MHz antenna zone", "alloc. %s" % sz(az[3] - az[0], az[4] - az[1], az[5] - az[2]), "X %s..%s, Y %s..%s" % (mm(az[0]), mm(az[3]), mm(az[1]), mm(az[4])),
               "no metal / power leads inside"))
     R.append(("ESP32-CAM (Stage 2)", sz(cb[3] - cb[0], cb[4] - cb[1], cb[5] - cb[2]), "X %s..%s, Y ±%s, Z %s..%s" % (mm(cb[0]), mm(cb[3]), mm(cb[4]), mm(cb[2]), mm(cb[5])),
@@ -1196,13 +1218,14 @@ def table_rows(D):
     R.append(("3S LiPo bay", sz(lb[3] - lb[0], lb[4] - lb[1], lb[5] - lb[2]), "X %s..%s, Y ±%s, Z %s..%s" % (mm(lb[0]), mm(lb[3]), mm(lb[4]), mm(lb[2]), mm(lb[5])),
               "roof +%s · ESC %s · Ra-02 %s" % (mm(pk["battery_roof"]), mm(gap1d(lb[1], lb[4], e[1], e[4])), mm(gap1d(rb[0], rb[3], lb[0], lb[3])))))
     R.append(("3S 18650 + HW-288 BMS", sz(c["x1"] - c["x0"], 2 * c["hw"], c["z1"] - c["z0"]), "X %s..%s, Y ±%s, Z %s..%s" % (mm(c["x0"]), mm(c["x1"]), mm(c["hw"]), mm(c["z0"]), mm(c["z1"])),
-              "roof +%s · CONFLICT: Nano, ESC" % mm(D["roof_18650"]) if D["flags"] else "roof +%s" % mm(D["roof_18650"])))
+              "roof +%s · CONFLICT: Nano, ESC" % mm(D["roof_18650"]) if D["flags"] else
+              "saddle %s fit, H %s · roof +%s" % (mm(P.PACK_FIT), mm(P.SADDLE_H), mm(D["roof_18650"]))))
     R.append(("30A ESC (on edge)", sz(e[3] - e[0], e[5] - e[2], e[4] - e[1]), "X %s..%s, Y %s..%s, Z %s..%s" % (mm(e[0]), mm(e[3]), mm(e[1]), mm(e[4]), mm(e[2]), mm(e[5])),
-              "rail %s · 18650 %s · roof +%s · 02 +%s%s" % (mm(P.RAIL_Y0 - e[4]), mm(gap1d(e[1], e[4], -c["hw"], c["hw"])), mm(D["roof_esc"]),
+              "U-ribs · rail %s · 18650 %s · roof +%s · 02 +%s%s" % (mm(P.RAIL_Y0 - e[4]), mm(gap1d(e[1], e[4], -c["hw"], c["hw"])), mm(D["roof_esc"]),
                                           mm(D["esc_02"]),
                                           (" · 18650 −%s" % mm(flags["ESC"][3] - flags["ESC"][1])) if "ESC" in flags else "")))
     R.append(("5V UBEC (on edge)", sz(u[3] - u[0], u[5] - u[2], u[4] - u[1]), "X %s..%s, Y %s..%s, Z %s..%s" % (mm(u[0]), mm(u[3]), mm(u[1]), mm(u[4]), mm(u[2]), mm(u[5])),
-              "rail %s · 18650 %s · roof +%s · 02 +%s" % (mm(P.RAIL_Y0 + u[1]), mm(gap1d(u[1], u[4], -c["hw"], c["hw"])), mm(D["roof_ubec"]), mm(D["ubec_02"]))))
+              "U-ribs · rail %s · 18650 %s · roof +%s · 02 +%s" % (mm(P.RAIL_Y0 + u[1]), mm(gap1d(u[1], u[4], -c["hw"], c["hw"])), mm(D["roof_ubec"]), mm(D["ubec_02"]))))
     R.append(("3.3V LDO (allocated)", "≤ %s" % sz(lo[3] - lo[0], lo[4] - lo[1], lo[5] - lo[2]), "X %s..%s, Y %s..%s" % (mm(lo[0]), mm(lo[3]), mm(lo[1]), mm(lo[4])),
               "UBEC %s · 18650 %s · Nano %s" % (mm(lo[0] - u[3]), mm(gap1d(lo[1], lo[4], -c["hw"], c["hw"])), mm(gap1d(lo[0], lo[3], nb[0], nb[3])))))
     R.append(("REAR DRIVETRAIN & TAIL  X %s..%s" % (mm(D["xmin"]), mm(P.BATTERY_BAY[0])),))
@@ -1332,10 +1355,10 @@ def draw_checks(D, x0, y0, x1):
 
 def legend(x0, y0, x1):
     items = [(SHELL_EDGE, "shell silhouette (mesh)", "dash"), (CHASSIS_EDGE, "01a/01b chassis + rails", "fill"),
-             (PRINT_EDGE, "printed 02/06/07/08/15", "fill"), (GEAR_EDGE, "gears (48T dashed)", "fill"),
+             (PRINT_EDGE, "printed mech. + cradles", "fill"), (GEAR_EDGE, "gears (48T dashed)", "fill"),
              (PCB_EDGE, "PCB modules", "fill"), (CAM_EDGE, "ESP32-CAM + FPV head", "fill"),
              (ESC_EDGE, "ESC + servos", "fill"), (PWR_EDGE, "UBEC (fill) / LDO alloc.", "dash"),
-             (LIPO, "3S LiPo bay envelope", "dash"), (TEAL, "18650 + HW-288 option", "dash"),
+             (LIPO, "3S LiPo bay envelope", "dash"), (TEAL, "18650 + HW-288 pack", "dash"),
              (ANT, "433 MHz antenna zone", "dash"), (RED, "interference (hatched)", "fill")]
     colw = (x1 - x0) / 4.0
     for i, (col, lab, kind) in enumerate(items):
@@ -1421,13 +1444,15 @@ def main():
     notes = [
         "Measured parts: ESC %s×%s×%s and UBEC %s×%s×%s stand on edge; ESC sits ahead of the X −40 hatch clip." % (
             mm(P.ESC_SIZE[0]), mm(P.ESC_SIZE[1]), mm(P.ESC_SIZE[2]), mm(P.UBEC_SIZE[0]), mm(P.UBEC_SIZE[1]), mm(P.UBEC_SIZE[2])),
-        "Ra-02 breakout %s × %s has no holes: double-sided foam tape on the 20 × 20 M2 standoff tops." % (
-            mm(P.RA02_PCB[0]), mm(P.RA02_PCB[1])),
+        "Hole-less USB-C Nano %s × %s and Ra-02 %s × %s click into printed snap cradles (+%s/side, %s bumps); no screws, no tape." % (
+            mm(P.NANO_PCB[0]), mm(P.NANO_PCB[1]), mm(P.RA02_CAR_PCB[0]), mm(P.RA02_CAR_PCB[1]), mm(P.CRADLE_FIT, 2), mm(P.CRADLE_TAB)),
+        "Battery saddle (%s fence, %s fit) + ESC / UBEC U-ribs (orange) stay outside the lap joint and the flexed X −40 / 22 clips." % (
+            mm(P.SADDLE_H), mm(P.PACK_FIT)),
         "HC-SR04: straight header tips reach Z %s vs nose ceiling %s; bend the pins −X (rearward) first." % (
             mm(tip[2], 2), mm(ceil)),
         "18650: never mix 2200 mAh and 2900 mAh cells in one 3S pack (use one matched set).",
         "Camera port in 11 stays the 8.5 mm FPC port; a 35 × 35 18-pin OV7670 board does not fit (decision pending).",
-        "Allocated (not in parts.py): 3.3 V LDO, 433 MHz antenna zone, 18650 pack (3 × Ø%s × %s)." % (mm(CELL_D), mm(CELL_L)),
+        "Allocated (not in parts.py): 3.3 V LDO (size not measured yet, no mount), 433 MHz antenna zone.",
         "Tyre band adds 1.6 mm radius: every ground clearance above grows by +1.6 on the road.",
     ]
     if D["flags"]:

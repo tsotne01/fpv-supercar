@@ -374,17 +374,19 @@ def render():
         ("Transverse Width:", ["Cells 65 mm across Y = +/-32.5 mm vs 91 mm clear deck;"]),
         ("ESC / UBEC Clear:", ["ESC 51x26x9 on edge, Y 34.5..43.5: +2.0 mm to pack, +2.0 to rail.",
                                "UBEC 35x16x7 on edge, Y -42..-35: +2.5 mm to pack, +3.5 to rail."]),
-        ("Bay Length:", ["55.8 mm along X = -46..+9.8 mm -> clears 02 (+6 mm) & Nano (+2.7 mm)."]),
+        ("Printed Saddle (7 mm fences):", ["Rear fence X -47.7..-46.2 + side stops Y +/-32.7 on 01b, front",
+                                           "stops X 10..11.6 on 01a: 0.2 mm fit, lifts straight out (+Z)."]),
+        ("Bay Length:", ["55.8 mm along X = -46..+9.8 -> 02 +6 mm, Nano cradle +0.9 mm."]),
         ("Roof Clearance:", ["Pack (19 mm) + BMS (6 mm) = Z 37 vs 57 mm roof -> +20 mm headroom."]),
     ]
-    sy = 1058
+    sy = 1046
     for k, lines in specs:
         text(1690, sy, k, size=14, color=CYAN, style="bold")
         sy += 20
         for ln in lines:
             text(1690, sy, ln, size=13, color=INK_SOFT)
             sy += 20
-        sy += 26
+        sy += 14
 
     out = canvas.resize((W, H), Image.Resampling.LANCZOS)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

@@ -11,7 +11,7 @@ This build is designed as a **modular two-stage constructor**:
 | Component | Specification / Model | Qty | Notes |
 |---|---|---|---|
 | Microcontroller | Arduino Nano (ATmega328P or LGT8F328P USB-C) | 1 | LGT8F328P clones must be set to **16 MHz** (`Clock Divider = 2`) for Servo timing |
-| Radio Module | Ai-Thinker LoRa `Ra-02` (SX1278, 433 MHz) breakout (19 × 25 mm, IPEX pigtail) + Antenna | 1 | **Never power/transmit without antenna attached**; 3.3 V logic only. The breakout has no mounting holes: fix it with double-sided foam tape on the `20 × 20` M2 standoffs |
+| Radio Module | Ai-Thinker LoRa `Ra-02` (SX1278, 433 MHz) breakout (19 × 25 mm, IPEX pigtail) + Antenna | 1 | **Never power/transmit without antenna attached**; 3.3 V logic only. The breakout has no mounting holes: it clicks into the printed snap cradles in `01a` (car) and `16` (controller) |
 | Drive Motor (Balanced) | `A2212/10T` (1400 KV, 3.17 mm shaft) | 1 | Recommended for Stage 1 & indoor/outdoor mixed use (~22–38 km/h) |
 | Drive Motor (High Speed, Optional) | `RS2205` (2300 KV, CW, M5 prop shaft; Ø28 × 18 mm body + 13 mm shaft) | 1 | Drop-in Stage 2 speed option (~35–55+ km/h; use 48T spur & `608zz` bearings). The shaft tip reaches 2 mm into the `03b` M5 nut trap |
 | Motor Controller (ESC) | 30 A Brushless ESC (e.g., Nuvoton MS51 / SimonK); measured 51 × 26 × 9 mm incl. capacitor | 1 | Forward + brake; configured with soft-start ramp in firmware. Stands on edge in the +Y deck corridor (`X -34.5..16.5`) |
