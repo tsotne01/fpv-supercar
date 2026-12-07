@@ -126,7 +126,7 @@ def design_checks():
         "motor slot %.1f..%.1f mm (travel %.1f mm), all slots inside the plate, min edge web %.1f mm"
         % (P.CENTER_DIST, P.CENTER_DIST_HT, span, min_web))
     # motor bell (r 14 mm, Y -9.5..12) vs axle, spur plane, motor foot and gussets
-    bell_r, bell_y = 14.0, (-9.5, 12.0)
+    bell_r, bell_y = 14.0, (P.MOTOR_PLATE_Y[1], 12.0)
     axle_gap = P.CENTER_DIST - bell_r - P.AXLE_D / 2.0
     spur_gap = P.SPUR_Y0 - bell_y[1]
     foot_gap = min(c0[1], c1[1]) - bell_r - (P.CH_TOP + 4.0)
@@ -134,6 +134,33 @@ def design_checks():
     req(axle_gap > 2.0 and spur_gap > 2.0 and foot_gap > 2.0 and gusset_y < bell_y[0],
         "motor bell clears axle %.1f mm, spur plane %.1f mm, motor foot %.1f mm; gussets on the far side (Y <= %.1f)"
         % (axle_gap, spur_gap, foot_gap, gusset_y))
+    # 02 motor-foot bolts must keep >= 4.0 mm radial wrench margin to every gusset
+    g_min_clear = min(abs(px - gx) - 2.0 - 2.75 for px, _py in P.PAD_HOLES[4:] for gx, _gh in P.GUSSETS)
+    req(g_min_clear >= 4.0, "02 motor-foot bolts clear gussets by >= 4.0 mm (measured %.1f mm)" % g_min_clear)
+    # Kamm flap 4-bar linkage transmission check across 0..FLAP_MAX_DEG (no over-centre jam!)
+    px, pz = P.FLAP_PIVOT
+    hx0, hz0 = P.FLAP_HORN
+    sx, sz = P.SG90_SHAFT
+    r_sg = 9.5
+    p0 = (hx0, hz0)
+    rod_len = math.hypot(p0[0] - (sx - r_sg), p0[1] - sz)
+    min_trans = 180.0
+    flap_ok = True
+    for deg in range(0, int(P.FLAP_MAX_DEG) + 1):
+        a = math.radians(deg)
+        dx, dz = hx0 - px, hz0 - pz
+        hx = px + dx * math.cos(a) + dz * math.sin(a)
+        hz = pz - dx * math.sin(a) + dz * math.cos(a)
+        dist = math.hypot(hx - sx, hz - sz)
+        if not (abs(r_sg - rod_len) + 1.0 <= dist <= r_sg + rod_len - 0.5):
+            flap_ok = False
+            break
+        cos_mu = (r_sg ** 2 + rod_len ** 2 - dist ** 2) / (2.0 * r_sg * rod_len)
+        mu = math.degrees(math.acos(max(-1.0, min(1.0, cos_mu))))
+        min_trans = min(min_trans, mu, 180.0 - mu)
+    req(flap_ok and min_trans >= 45.0,
+        "Kamm flap 4-bar linkage 0..%.0f deg: valid stroke, min transmission angle %.1f deg (>= 45 deg)"
+        % (P.FLAP_MAX_DEG, min_trans))
     # spur passes through the chassis gear well
     tip_ht = P.MODULE * (P.SPUR_TEETH_HT + 2) / 2.0
     gx0, gy0, gx1, gy1 = P.GEAR_SLOT
@@ -563,7 +590,7 @@ def modularity_checks(asm=None):
     chassis = asm["chassis front"][0] + asm["chassis rear"][0]
     gaps, engage, strains = [], [], []
     stations = [(x, can, True, True) for x in P.CANOPY_REAR_CLIP_X] + \
-        [(x, can, False, False) for x in P.CANOPY_SIDE_CLIP_X] + [(x, pod, True, False) for x in P.POD_CLIP_X]
+        [(x, can, False, False) for x in P.CANOPY_SIDE_CLIP_X] + [(x, pod, True, True) for x in P.POD_CLIP_X]
     for x, mesh, outside, locking in stations:
         wx0, wx1, wz0, wz1 = P.snap_window(x)
         tip = _verts_in(mesh, wx0 - 1.0, wx1 + 1.0, P.RAIL_Y0 + 0.01, P.RAIL_Y1 - 0.01, wz0 - 2.0, wz1 + 2.0)
@@ -582,13 +609,14 @@ def modularity_checks(asm=None):
         top = P.SNAP_ATTACH_Z[0] if mesh is can else P.pod_lip_z(x, P.RAIL_Y1 + 1.0) - 1.1
         L = top - (wz0 + wz1) / 2.0
         strains.append(100.0 * 1.5 * P.SNAP_BEAM_T * depth / (L * L))
-    # tongue vs keeper (Z under the hood, X against the back wall)
-    ky0, ky1 = P.KEEPER_Y
-    tongue = _verts_in(can, 40.0, 63.0, ky0 + 0.01, ky1 - 0.01, P.RAIL_TOP - 0.01, P.RAIL_TOP + 4.0)
-    keeper = _verts_in(chassis, 48.0, 63.0, ky0 - 0.01, ky1 + 0.01, P.RAIL_TOP - 0.01, P.RAIL_TOP + 8.0)
-    roof = min(p[2] for p in keeper if p[2] > P.RAIL_TOP + 0.5 and p[0] < P.TONGUE_X[1] - 3.0)
-    wall = min(p[0] for p in keeper if p[2] < roof - 0.1 and p[0] > P.TONGUE_X[0] + 3.0)
-    gaps += [roof - max(p[2] for p in tongue), wall - max(p[0] for p in tongue)]
+    # 3) vertical-lift check: 11 lifts straight +Z cleanly past 10 & 11b sleeve; 11b clears axle 05b
+    nose_x0 = min(p[0] for t in P.nose_body() for p in t)
+    hatch_x1 = max(p[0] for t in asm["canopy hatch"][0] for p in t)
+    lift_gap_front = nose_x0 - hatch_x1
+    # 11b axle arch: min Z over axle X [-105, -95] on Y > 46 (side walls)
+    kamm_pts = [p[2] for t in asm["kamm tail cover"][0] for p in t if -105.0 <= p[0] <= -95.0 and abs(p[1]) > 46.0]
+    axle_top_z = P.AXLE_Z + P.AXLE_HEX_AF / (2.0 * math.cos(math.radians(30.0)))
+    kamm_axle_clear = (min(kamm_pts) - axle_top_z) if kamm_pts else 10.0
     n_now = sum(n for _j, _h, n in P.FASTENERS)
     covers_now = sum(n for j, _h, n in P.FASTENERS if j.startswith(("11", "12")))
     hatch_x = (P.CANOPY_SPLIT_X, P.CANOPY_X1)
@@ -596,10 +624,12 @@ def modularity_checks(asm=None):
     rows = [
         ("Battery lift-out envelope (canopy off)", "%d blocking parts" % len(blockers) + (" (%s)" % ", ".join(blockers) if blockers else ""),
          "0", not blockers),
-        ("Snap / tongue clearances (%d faces)" % len(gaps), "%.2f .. %.2f mm" % (min(gaps), max(gaps)), "0.20 .. 0.45",
+        ("Snap clip clearances (%d faces)" % len(gaps), "%.2f .. %.2f mm" % (min(gaps), max(gaps)), "0.20 .. 0.45",
          min(gaps) >= 0.20 - 1e-6 and max(gaps) <= 0.45 + 1e-6),
         ("Barb engagement in rail windows", "%.2f .. %.2f mm" % (min(engage), max(engage)), ">= 0.60", min(engage) >= 0.60 - 1e-6),
         ("Cantilever peak strain 1.5*t*y/L^2", "%.2f %% (max)" % max(strains), "<= 2.0 % (PLA)", max(strains) <= 2.0),
+        ("Vertical-lift nose gap / 11b axle clear", "%.2f mm / %.1f mm" % (lift_gap_front, kamm_axle_clear), ">= 0.20 / >= 2.0",
+         lift_gap_front >= 0.20 and kamm_axle_clear >= 2.0),
         ("Snap clips: 11b locking / 11+11b detent / pods", "%d / %d / %d" % (2 * len(P.CANOPY_REAR_CLIP_X), 2 * len(P.CANOPY_SIDE_CLIP_X),
                                                                    2 * len(P.POD_CLIP_X)), "-", None),
         ("Battery hatch 11 span vs LiPo bay", "X %.0f..%.0f covers %.0f..%.0f" % (hatch_x + (x0, x1)), "covers bay",
@@ -696,14 +726,15 @@ def _sd_cyl_y(x, y, z, zc, r, y0, y1):
     return math.hypot(max(rad, 0.0), max(ax, 0.0))
 
 
-def steering_sweep_clearance(meshes, lock=20.0, step=2.5):
+def steering_sweep_clearance(meshes, lock=21.0, step=2.5):
     """Min distance from the surfaces of ``meshes`` to the steered knuckle
-    (body, stub axle, steering arm) and wheel + tyre over +/-lock degrees.
-    Vertices first; faces near the sweep are then sampled every 1.5 mm."""
+    (body, stub axle, steering arm) and TRUE wheel + tyre Y envelope (19..41 mm from kingpin)
+    over +/-lock degrees."""
     zc = P.AXLE_Z - P.CH_TOP
     arm_end = (-P.STEER_ARM, -P.STEER_ARM * math.tan(math.radians(P.ACKERMANN_DEG)))
     R = P.WHEEL_OD / 2.0 + 1.6
-    w0, w1 = P.TRACK_HALF - P.KINGPIN_Y, P.TRACK_HALF - P.KINGPIN_Y + P.WHEEL_W
+    w0 = P.TRACK_HALF - P.WHEEL_W / 2.0 - P.KINGPIN_Y
+    w1 = P.TRACK_HALF + P.WHEEL_W / 2.0 - P.KINGPIN_Y
     angs = [math.radians(-lock + k * step) for k in range(int(round(2 * lock / step)) + 1)]
     rot = [(math.cos(a), math.sin(a)) for a in angs]
     cache = {}
@@ -722,10 +753,10 @@ def steering_sweep_clearance(meshes, lock=20.0, step=2.5):
             if abs(lx) > 40.0 or ly < -25.0 or ly > 60.0:
                 continue
             for dd, name in (
-                (_sd_box_z(P._sd_rrect(lx, ly, (0.0, 0.0), (6.0, 6.0), 2.5), lz, 0.0, 22.0), "knuckle"),
-                (_sd_cyl_y(lx, ly, lz, zc, 5.0, 5.0, 18.5), "stub base"),
-                (_sd_cyl_y(lx, ly, lz, zc, 3.25, 18.5, 43.5), "stub axle"),
-                (_sd_box_z(P._sd_capsule(lx, ly, (-8.0, 0.0), arm_end, 5.0), lz, 17.0, 22.0), "steering arm"),
+                (_sd_box_z(P._sd_rrect(lx, ly, (0.0, 0.0), (6.0, 6.0), 2.5), lz, 0.0, 19.5), "knuckle"),
+                (_sd_cyl_y(lx, ly, lz, zc, 5.0, 5.0, 25.0), "stub base"),
+                (_sd_cyl_y(lx, ly, lz, zc, 3.425, 25.0, 47.35), "stub axle"),
+                (_sd_box_z(P._sd_capsule(lx, ly, (-8.0, 0.0), arm_end, 5.0), lz, 14.5, 19.5), "steering arm"),
                 (_sd_cyl_y(lx, ly, lz, zc, R, w0, w1), "wheel + tyre"),
             ):
                 if dd < best[0]:

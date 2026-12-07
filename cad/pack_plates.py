@@ -30,25 +30,34 @@ USB_DIR = os.path.join(REPO, "print_ready", "usb_gcode")
 TMF_DIR = os.path.join(REPO, "print_ready", "3mf")
 
 NEPTUNE4_BED = 225.0
-SAFE_ENVELOPE = 212.0  # leaves margin inside 225 x 225 mm bed for purge line & brim
+SAFE_ENVELOPE = 209.0  # leaves >= 8 mm per side on 225 mm bed for purge line & brim
 
 # Part groups tuned for optimal strength, precision, weight, and print time
 GROUPS = [
     {
         "key": "structural",
-        "title": "Structural + Wheels",
+        "title": "Chassis + Bulkhead + Knuckles",
         "process": "proc_structural_020.json",
-        "settings_label": "0.20mm | 4 walls | 45% gyroid | No supports",
-        "gap": 7.0,
+        "settings_label": "0.20mm | 4 walls | 45% gyroid | Tree supports (plate) | 3mm brim",
+        "gap": 5.5,
         "items": [
             ("01a_chassis_front.stl", 1),
             ("01b_chassis_rear.stl", 1),
             ("02_rear_motor_axle_mount.stl", 1),
+            ("06_front_steering_knuckle_left.stl", 1),
+            ("07_front_steering_knuckle_right.stl", 1),
+        ],
+    },
+    {
+        "key": "wheels_linkage",
+        "title": "Wheels + Tie Rod + Bracket",
+        "process": "proc_structural_nosup_020.json",
+        "settings_label": "0.20mm | 4 walls | 45% gyroid | 3mm brim | No supports",
+        "gap": 6.0,
+        "items": [
             ("09_wheel_rim.stl", 4),
             ("08_steering_tie_rod_and_horn.stl", 1),
             ("15_kamm_flap_servo_bracket.stl", 1),
-            ("06_front_steering_knuckle_left.stl", 1),
-            ("07_front_steering_knuckle_right.stl", 1),
         ],
     },
     {
@@ -71,7 +80,7 @@ GROUPS = [
         "title": "Aero Body Shells",
         "process": "proc_aero_tree_020.json",
         "settings_label": "0.20mm | 3 walls | 15% gyroid | Tree supports (plate) | 5mm brim",
-        "gap": 11.0,
+        "gap": 8.0,
         "items": [
             ("11_aero_teardrop_canopy_hatch.stl", 1),
             ("10_aero_front_splitter_nose.stl", 1),
@@ -348,10 +357,16 @@ def main():
     args = ap.parse_args()
 
     os.makedirs(PLATES_DIR, exist_ok=True)
-    # Remove old plate STLs
+    # Remove old plate STLs (and stale G-code/3MF when re-slicing)
     for f in os.listdir(PLATES_DIR):
         if f.endswith(".stl"):
             os.remove(os.path.join(PLATES_DIR, f))
+    if args.slice:
+        for d_clean, ext in ((USB_DIR, ".gcode"), (TMF_DIR, ".3mf")):
+            if os.path.isdir(d_clean):
+                for f in os.listdir(d_clean):
+                    if f.endswith(ext):
+                        os.remove(os.path.join(d_clean, f))
 
     orca_exe = find_orca() if args.slice else None
     if args.slice and not orca_exe:
@@ -388,6 +403,24 @@ def main():
             if args.slice:
                 print(f"Slicing {out_name} ({len(pl['placements'])} parts, {sx:.1f}x{sy:.1f}x{sz:.1f} mm)...")
                 gpath, grams, tstr, secs = slice_plate(orca_exe, stl_path, group["process"], out_name)
+                # Hard bed-bounds verification on actual sliced extrusion moves
+                xmin, xmax, ymin, ymax = 1e9, -1e9, 1e9, -1e9
+                in_body = False
+                with open(gpath, "r", encoding="utf-8", errors="ignore") as gf:
+                    for gl in gf:
+                        gs = gl.strip()
+                        if gs.startswith("; EXECUTABLE_BLOCK_START"):
+                            in_body = True
+                        elif in_body and gs.startswith(("G0 ", "G1 ")) and " E" in gs:
+                            mx = re.search(r"X(-?\d+(?:\.\d+)?)", gs)
+                            my = re.search(r"Y(-?\d+(?:\.\d+)?)", gs)
+                            if mx and my:
+                                xv, yv = float(mx.group(1)), float(my.group(1))
+                                if xv > 5.0:
+                                    xmin, xmax = min(xmin, xv), max(xmax, xv)
+                                    ymin, ymax = min(ymin, yv), max(ymax, yv)
+                if xmin < 0.0 or xmax > NEPTUNE4_BED or ymin < 0.0 or ymax > NEPTUNE4_BED:
+                    raise RuntimeError(f"{out_name} exceeds 225x225 bed: X=[{xmin:.2f},{xmax:.2f}], Y=[{ymin:.2f},{ymax:.2f}]")
                 rec["gcode_path"] = gpath
                 rec["grams"] = grams
                 rec["time_str"] = tstr

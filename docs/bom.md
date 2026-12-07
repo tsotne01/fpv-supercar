@@ -53,9 +53,9 @@ This build is designed as a **modular two-stage constructor**:
 
 | Item | Specification | Qty | Purpose |
 |---|---|---|---|
-| Filament | **PLA** (23 parts packed into 7 Elegoo Neptune 4 plates, all ≤ `184 × 124 × 50.4 mm`) | ~788 g | **Car:** `641.83 g` PLA (5 plates); **Controller:** `145.51 g` PLA (2 plates). Tuned profiles in [cad/profiles/](../cad/profiles/) |
+| Filament | **PLA** (23 parts packed into 8 Elegoo Neptune 4 plates, all ≤ `184 × 124 × 52.8 mm`) | ~823 g | **Car:** `677.52 g` PLA (6 plates); **Controller:** `144.75 g` PLA (2 plates). Tuned profiles in [cad/profiles/](../cad/profiles/) |
 | Tire Grip Material | Wide rubber bands, bicycle inner tube strip, or large heat-shrink tubing | 4 strips | Essential on smooth floors so PLA wheel rims do not spin out |
-| Fasteners | M3 × 8 mm, M3 × 12 mm, M3 × 20 mm screws + M3 nuts | 30 | High-stress joints use M3 bolts; service covers (`11` / `11b` / `12`) use tool-free snap-fits |
+| Fasteners | M3 × 10 mm, M3 × 12 mm, M3 × 16 mm, M3 × 25 mm screws + M3 nuts (`16 mm` printed wheel caps included in `05a`) | 29 | High-stress joints use M3 bolts; service covers (`11` / `11b` / `12`) use tool-free snap-fits |
 | Pinion Lock | M3 grub/set screw (`A2212`) or M5 nut (`RS2205`) | 1 | Locks pinion gear to motor shaft |
 | Wiring | Dupont jumper wires (M-F / F-F), silicone battery wire, `XT60` plug | 1 set | Signal and power harness |
 

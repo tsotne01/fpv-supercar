@@ -67,8 +67,8 @@
 // ===========================================================================
 #define STEER_CENTER_DEG 90  // mechanical centre of the linkage
 #define STEER_TRIM_DEG 0     // fine trim, +/- a few degrees
-#define STEER_MIN_DEG 55     // full left limit (protects linkage stops)
-#define STEER_MAX_DEG 125    // full right limit
+#define STEER_MIN_DEG 70     // full left limit (matches +/-20 deg physical wheel/skirt clearance)
+#define STEER_MAX_DEG 110    // full right limit
 #define STEER_REVERSE 0      // 1 if the servo turns the wrong way
 
 // Pulse width at 0 and 180 degrees (Arduino Servo library defaults).
@@ -78,9 +78,9 @@
 // ===========================================================================
 // Active rear spoiler (SG90)
 // ===========================================================================
-#define SPOILER_DOWN_DEG 20       // low drag (cruise)
-#define SPOILER_UP_DEG 70         // downforce (hard acceleration / override)
-#define SPOILER_AIRBRAKE_DEG 110  // steep air-brake on throttle cut
+#define SPOILER_DOWN_DEG 85       // low drag (cruise: horizontal -X arm -> 0 deg flush Kamm flap)
+#define SPOILER_UP_DEG 97         // downforce (~10 deg flap, well inside 4-bar stroke)
+#define SPOILER_AIRBRAKE_DEG 106  // air-brake (~18 deg flap, avoids over-centre lockup)
 #define SPOILER_UP_ABOVE_PCT 60   // raise when applied throttle >= this
 #define SPOILER_DOWN_BELOW_PCT 45 // lower when <= this (hysteresis)
 #define SPOILER_BRAKE_DROP_PCT 25 // decel this far below current = braking

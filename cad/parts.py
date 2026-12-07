@@ -44,17 +44,18 @@ M5_NUT_AF = 8.1
 
 # Bearings / axle (608zz = 8 x 22 x 7) ----------------------------------------
 BEARING_OD = 22.0
+BUSHING_OD = 21.75         # 0.25 mm diametral clearance inside 22 mm pocket
 BEARING_W = 7.0
 AXLE_D = 8.0
-BUSHING_ID = 8.3
-AXLE_HEX_AF = 6.9           # hex corners 7.97 mm, slide through an 8 mm bore
-HEX_BORE_AF = 7.1           # mating hex socket in wheels / spur
+BUSHING_ID = 8.35
+AXLE_HEX_AF = 6.9           # hex corners 7.97 mm, slide through 8 mm bore AND 7.15 mm spur hex
+HEX_BORE_AF = 7.15          # mating hex socket in wheels / spur
 
 # Wheels & layout ---------------------------------------------------------
 WHEEL_OD = 54.0
 WHEEL_W = 22.0
 AXLE_Z = WHEEL_OD / 2.0
-TRACK_HALF = 70.0
+TRACK_HALF = 76.0             # +6.0 mm per side so full +/-21 deg front tyres clear boxed hatch/skirts by >= 1.4 mm
 FRONT_AXLE_X = 105.0
 REAR_AXLE_X = -100.0
 KINGPIN_Y = 40.0
@@ -72,10 +73,10 @@ LAP = 10.0                  # lap joint spans X in [-LAP, +LAP]
 NARROW_X0, NARROW_X1, NARROW_HALF_W = 62.0, 72.0, 46.0
 RAIL_Y0, RAIL_Y1, RAIL_H = 45.5, 51.5, 10.0
 RAIL_TOP = CH_TOP + RAIL_H
-LEDGE_HOLE_Y = 54.5
-RAIL_FRONT_X = (LAP, 62.0)          # front rails carry the canopy tongue keepers at their tips
-RAIL_REAR_X = (-128.0, LAP)         # rear rails run under the Kamm tail
-POD_TAB_X = (-32.0, 28.0)           # locating feet only (no screws)
+LEDGE_HOLE_Y = 51.5
+RAIL_FRONT_X = (LAP, 58.0)          # stops 4.3 mm clear behind hatch wheel skirts
+RAIL_REAR_X = (-130.0, LAP)         # rear rails run past rear clip behind tyre
+POD_TAB_X = (-32.0, 28.0)           # locating feet + deck retention pins
 LAP_HOLES = [(sx * 5.0, sy * 30.0) for sx in (-1, 1) for sy in (-1, 1)] + \
     [(0.0, sy * LEDGE_HOLE_Y) for sy in (-1, 1)]
 
@@ -86,22 +87,22 @@ SNAP_WIN_HALF_X = 4.0
 SNAP_BEAM_T = 1.4                   # cantilever thickness (deflects in Y)
 SNAP_BARB = 1.0                     # barb depth measured from the beam face
 SNAP_ATTACH_Z = (27.0, 30.0)        # canopy clips hang from a block at this height
-CANOPY_REAR_CLIP_X = (-116.0,)      # 11b: locking clips + thumb tabs, outside the rails
-CANOPY_SIDE_CLIP_X = (-66.0, -40.0, 32.0)   # detent clips (45 deg return face), inside the rails
+CANOPY_REAR_CLIP_X = (-120.0,)      # 11b: locking clips + rear-extended thumb tabs clear of tyre
+CANOPY_SIDE_CLIP_X = (-66.0, -40.0, 22.0, 50.0)   # 45 deg detent clips (lift-off hatch + 11b front)
 CANOPY_SPLIT_X = -56.0              # 11 battery hatch (front) / 11b Kamm-tail cover (rear) shut line
-CANOPY_LAP = 6.0                    # 11b sleeve tucked under the hatch
-POD_CLIP_X = (-50.0, -10.0, 50.0)   # side-pod clips, outside the rails
-TONGUE_X = (49.0, 62.0)             # canopy slide tongue / keeper hood span (front rails)
+CANOPY_LAP = 6.0                    # 11b recessed sleeve under the vertical-lift hatch
+POD_CLIP_X = (-54.0, -10.0, 36.0)   # side-pod locking clips, outside the rails (6+ mm between windows)
+TONGUE_X = (49.0, 62.0)             # kept only as front alignment guide zone reference
 KEEPER_Y = (RAIL_Y0, RAIL_Y1 - 2.5)
 KEEPER_ROOF_T = 2.0
-TONGUE_T = 2.8                      # tongue plate thickness
+TONGUE_T = 2.8
 
 # Battery bay: 2S / 3S LiPo up to 76 x 36 x 25 mm, lifted straight out
 BATTERY_BAY = (-48.0, 26.0, 18.0, CH_TOP + 25.0)    # x0, x1, half-width, top Z
 ELECTRONICS_TOP = CH_TOP + 25.0     # Nano + Ra-02 envelope (25 mm above the deck)
 
 # Electronics footprints (car frame)
-NANO_C = (38.0, -30.0)
+NANO_C = (35.0, -30.0)
 NANO_PITCH = (43.18, 15.24)
 RA02_C = (40.0, 30.0)
 RA02_PITCH = 20.0
@@ -113,15 +114,15 @@ SPLITTER_HOLES = [(120.0, -10.0), (120.0, 10.0), (133.0, -10.0), (133.0, 10.0)] 
 
 # Rear drive module (part 02) placement
 SPUR_Y0 = 15.0                      # spur + pinion plane Y in [15, 23]
-MOTOR_PLATE_Y = (-18.0, -13.0)
+MOTOR_PLATE_Y = (-14.0, -9.0)       # shifted +4 mm so both A2212 and RS2205 shafts reach pinion lock
 UPRIGHT_Y = 35.0                    # inner face of each bearing tower
 GEAR_SLOT = (-130.0, 13.0, -70.0, 25.0)   # spur well (48T tip radius 25 mm)
 PAD_HOLES = [(REAR_AXLE_X - 22, -38.5), (REAR_AXLE_X + 22, -38.5),
              (REAR_AXLE_X - 22, 38.5), (REAR_AXLE_X + 22, 38.5),
-             (REAR_AXLE_X - 4, -23.0), (REAR_AXLE_X + 42, -23.0)]
+             (REAR_AXLE_X + 4, -23.0), (REAR_AXLE_X + 32, -23.0)]
 # 15 flap bracket: 3 x M3; the two at +Y also clamp the diffuser flange
-BRACKET_HOLES = [(-137.0, 10.0), (-137.0, 22.0), (-137.0, -29.0)]
-DIFFUSER_OUTER_HOLES = [(-131.0, -52.5), (-131.0, 52.5)]
+BRACKET_HOLES = [(-134.0, 10.0), (-134.0, 22.0), (-134.0, -29.0)]
+DIFFUSER_OUTER_HOLES = [(-131.0, -53.8), (-131.0, 53.8)]
 DIFFUSER_HOLES = DIFFUSER_OUTER_HOLES + BRACKET_HOLES[:2]
 
 # Ground-effect underbody: twin Venturi tunnels between a centre keel and
@@ -141,7 +142,7 @@ FLAP_KNUCKLE_Y = (29.6, 32.4)
 CHEEK_Y = (26.0, 29.3)
 SG90_BODY = (-140.0, -24.0, 15.0, -117.5, -1.3, 26.8)    # lying on its side, shaft along +Y
 SG90_SHAFT = (-122.85, 20.9)        # x, z
-FLAP_HORN = (-128.5, 41.6)          # x, z of the flap horn hole
+FLAP_HORN = (-133.0, 39.5)          # x, z of flap horn hole (clean >= 70 deg transmission angle)
 
 
 def motor_center(cd=CENTER_DIST):
@@ -217,31 +218,36 @@ def gear(teeth, bore_poly, hub_od=None, hub_h=0.0, hub_bore=None):
 
 
 def pinion_a2212():
-    """03a: 14T pinion, 3.2 mm bore, collar with radial M3 set-screw window."""
+    """03a: 14T pinion, 3.2 mm bore, solid reinforced collar with radial M3 set-screw bore."""
     bore = circle(0, 0, A2212_BORE / 2.0, 48)
     g = star_band(gear_profile(PINION_TEETH), bore, 0.0, GEAR_WIDTH)
-    collar = circle(0, 0, 6.5, 48)
-    z1, z2, z3, z4 = GEAR_WIDTH, GEAR_WIDTH + 2.4, GEAR_WIDTH + 5.6, GEAR_WIDTH + 8.0
+    # Collar from Z=8..14 (Y=23..29 in assembly), radial hole at Z=10.0 (Y=25.0)
+    # Built as full thick boss + radial drill tunnel approximated by clean notched ring + solid upper cap
+    collar = circle(0, 0, 7.6, 48)
+    z1, z2, z3, z4 = GEAR_WIDTH, GEAR_WIDTH + 0.6, GEAR_WIDTH + 3.4, GEAR_WIDTH + 6.0
     g += star_band(collar, bore, z1, z2)
-    win = math.radians(16.0)
-    g += star_band(collar, bore, z2, z3, keep=lambda a: not (a < win or a > mk.TAU - win))
+    # 2.6 mm radial pilot slot (allows M3 grub screw to tap cleanly into solid walls & press flat)
+    half_ang = math.asin(min(0.9, 1.35 / 4.2))
+    g += star_band(collar, bore, z2, z3, keep=lambda a: not (a < half_ang or a > mk.TAU - half_ang))
     g += star_band(collar, bore, z3, z4)
     return g
 
 
 def pinion_rs2205():
-    """03b: 14T pinion, 5.0 mm bore + hexagonal M5 nut trap that locks on the prop nut."""
+    """03b: 14T pinion, 5.0 mm bore + recessed hexagonal M5 nut trap (Y=20..25) for short RS2205 shafts."""
     bore = circle(0, 0, RS2205_BORE / 2.0, 48)
-    g = star_band(gear_profile(PINION_TEETH), bore, 0.0, GEAR_WIDTH)
-    collar = circle(0, 0, 7.0, 48)
-    g += star_band(collar, bore, GEAR_WIDTH, GEAR_WIDTH + 1.5)
-    g += star_band(collar, hexagon(0, 0, M5_NUT_AF), GEAR_WIDTH + 1.5, GEAR_WIDTH + 6.0)
+    # Teeth span 0..8, nut trap recessed from Z=5.0..11.5 so M5 prop nut reaches even short M5 shafts
+    g = star_band(gear_profile(PINION_TEETH), bore, 0.0, 5.0)
+    g += star_band(gear_profile(PINION_TEETH), hexagon(0, 0, M5_NUT_AF), 5.0, GEAR_WIDTH)
+    collar = circle(0, 0, 7.2, 48)
+    g += star_band(collar, hexagon(0, 0, M5_NUT_AF), GEAR_WIDTH, GEAR_WIDTH + 3.5)
     return g
 
 
 def spur(teeth):
-    """04 / 04b: spur with 7.1 mm hex socket that keys onto the axle hex."""
-    return gear(teeth, hexagon(0, 0, HEX_BORE_AF, math.radians(0)), hub_od=16.0, hub_h=4.0)
+    """04 / 04b: spur with 7.15 mm hex socket + 15 mm hub reaching +Y bearing inner race (Y=23..37.8)."""
+    # Hub extends +14.8 mm (+Y from Y=23 to 37.8) to register solidly against +Y 608zz/05a inner race (UPRIGHT_Y+3=38)
+    return gear(teeth, hexagon(0, 0, HEX_BORE_AF, math.radians(0)), hub_od=13.5, hub_h=14.8)
 
 
 # --------------------------------------------------------------------------
@@ -342,13 +348,17 @@ def chassis_front():
                       bx + SERVO_BODY[0] / 2 + 0.3, by + SERVO_BODY[1] / 2 + 0.3))
     ears = [(bx, by - SERVO_EAR_PITCH / 2), (bx, by + SERVO_EAR_PITCH / 2)]
     holes += [hole(x, y, M2_PILOT, 12) for x, y in ears]
-    holes += [hole(FRONT_AXLE_X, s * KINGPIN_Y, M3) for s in (-1, 1)]
-    holes += [hole(x, y, M3) for x, y in SPLITTER_HOLES]
-    plate = mk.prism(outline, holes, CH_Z0, CH_TOP, "chassis_front")
+    # Kingpin bolts screw TOP-DOWN into captive M3 hex nut pockets on Z=7..9.6 (clear of splitter below!)
+    kp_upper = [hole(FRONT_AXLE_X, s * KINGPIN_Y, M3) for s in (-1, 1)]
+    kp_lower = [hexagon(FRONT_AXLE_X, s * KINGPIN_Y, 5.75) for s in (-1, 1)]
+    splitter_holes = [hole(x, y, M3) for x, y in SPLITTER_HOLES]
+    holes += splitter_holes
+    plate = mk.prism(outline, holes + kp_upper, CH_Z0 + 2.6, CH_TOP, "chassis_front_top")
+    plate += mk.prism(outline, holes + kp_lower, CH_Z0, CH_Z0 + 2.6, "chassis_front_nut")
     tongue = mk.prism(rect(-LAP, -w, LAP, w), _lap_holes(), CH_Z0, CH_Z0 + CH_T / 2, "front_tongue")
     parts = plate + tongue + keels_front(holes + _lap_holes()) + switch_pad()
     for s in (-1, 1):
-        parts += _rail(RAIL_FRONT_X[0], RAIL_FRONT_X[1], s) + tongue_keeper(s)
+        parts += _rail(RAIL_FRONT_X[0], RAIL_FRONT_X[1], s)   # no drooping keeper hood; vertical lift hatch!
     for x, y in nano + ra02:
         parts += _tube_at(x, y, 5.5, M2_PILOT, CH_TOP, CH_TOP + 6.0)
     for x, y in ears:
@@ -441,24 +451,15 @@ def rear_motor_axle_mount():
 # 05a bushing, 05b axle
 # --------------------------------------------------------------------------
 def bushing():
-    return star_band(circle(0, 0, BEARING_OD / 2.0, 64), circle(0, 0, BUSHING_ID / 2.0, 48), 0.0, BEARING_W)
-
-
-AXLE_SEGMENTS = [("hex", -82.0, -57.0), ("round", -57.0, 13.0), ("hex", 13.0, 29.0),
-                 ("round", 29.0, 57.0), ("hex", 57.0, 82.0)]
+    return star_band(circle(0, 0, BUSHING_OD / 2.0, 64), circle(0, 0, BUSHING_ID / 2.0, 48), 0.0, BEARING_W)
 
 
 def rear_axle():
-    """05b: printable 8 mm axle, lies on a flat; hex ends drive the wheels,
-    centre hex keys the spur.  Full-length 2.5 mm pilot for M3 end screws."""
-    flat = -AXLE_HEX_AF / 2.0
-    rnd = [(x, max(y, flat)) for x, y in circle(0, 0, AXLE_D / 2.0, 48)]
+    """05b: printable 6.9 mm full-hex axle (171 mm, Y -85.5..+85.5), lies flat;
+    7.97 mm hex corners fit 8 mm 608zz/05a bearings AND slide through 7.15 mm spur hex."""
     hx = hexagon(0, 0, AXLE_HEX_AF)
-    core = circle(0, 0, 1.25, 16)
-    parts = []
-    for kind, a, b in AXLE_SEGMENTS:
-        parts += extrude(rnd if kind == "round" else hx, [core], a + 82.0, b + 82.0, "yz", "axle")
-    return parts   # local: along +X from 0 to 164, axis at y = z = 0
+    core = circle(0, 0, 1.3, 16)
+    return extrude(hx, [core], 0.0, 171.0, "yz", "axle")
 
 
 # --------------------------------------------------------------------------
@@ -467,12 +468,14 @@ def rear_axle():
 def knuckle_left():
     """Local frame: kingpin axis at origin, Z = 0 on chassis top, stub along +Y."""
     zc = AXLE_Z - CH_TOP
-    parts = mk.prism(rrect(0, 0, 12.0, 12.0, 2.5), [hole(0, 0, M3)], 0.0, 22.0, "knuckle")
-    parts += extrude(circle(0, zc, 5.0, 40), [circle(0, zc, 1.25, 16)], 5.0, 18.5, "xz", "stub_base")
-    parts += extrude(circle(0, zc, 3.25, 40), [circle(0, zc, 1.25, 16)], 18.5, 43.5, "xz", "stub")
+    # 19.5 mm tall block -> M3x25 drops top-down into 01a captive nut (Z=7.0..9.6)
+    parts = mk.prism(rrect(0, 0, 12.0, 12.0, 2.5), [hole(0, 0, M3)], 0.0, 19.5, "knuckle")
+    parts += extrude(circle(0, zc, 5.0, 40), [circle(0, zc, 1.3, 16)], 5.0, 25.0, "xz", "stub_base")
+    # 6.85 mm journal ends at Y=47.35 (world 87.35 = 0.35 mm proud of wheel face 87.0) -> washer locks stub without pinching wheel
+    parts += extrude(circle(0, zc, 3.425, 40), [circle(0, zc, 1.3, 16)], 25.0, 47.35, "xz", "stub")
     end = (-STEER_ARM, -STEER_ARM * math.tan(math.radians(ACKERMANN_DEG)))
     arm = capsule((-8.0, 0.0), 5.0, end, 3.8)
-    parts += mk.prism(arm, [hole(end[0], end[1], M3)], 17.0, 22.0, "steer_arm")
+    parts += mk.prism(arm, [hole(end[0], end[1], M3)], 14.5, 19.5, "steer_arm")
     return parts
 
 
@@ -484,24 +487,24 @@ def tie_rod_end_y():
     return KINGPIN_Y - STEER_ARM * math.tan(math.radians(ACKERMANN_DEG))
 
 
-TIE_ROD_Z = CH_TOP + 22.0
+TIE_ROD_Z = CH_TOP + 19.5
 
 
 def tie_rod():
     x = FRONT_AXLE_X - STEER_ARM
     ye = tie_rod_end_y()
-    holes = [hole(x, -ye, M3), hole(x, ye, M3), slot(x - 2.2, 0, x + 2.2, 0, 1.7, 8)]
-    return mk.prism(rrect(x, 0, 10.0, 2 * ye + 10.0, 5.0), holes, TIE_ROD_Z, TIE_ROD_Z + 3.0, "tie_rod")
+    holes = [hole(x, -ye, M3), hole(x, ye, M3), slot(x - 3.6, 0, x + 3.6, 0, 1.7, 8)]
+    return mk.prism(rrect(x, 0, 14.0, 2 * ye + 10.0, 6.5), holes, TIE_ROD_Z, TIE_ROD_Z + 3.0, "tie_rod")
 
 
 def servo_horn():
-    """Horn in car frame: plate above the tie rod, spline hub down to the servo,
-    pin drops into the tie-rod slot."""
+    """Horn in car frame: M2 counterbored MG90S hub above the tie rod, drop pin into tie-rod slot."""
     sx, sy = SERVO_SHAFT
     px = FRONT_AXLE_X - STEER_ARM
     z0 = TIE_ROD_Z + 3.4
-    parts = mk.prism(capsule((sx, sy), 6.0, (px, sy), 3.5), [hole(sx, sy, 4.6, 24)], z0, z0 + 3.0, "horn")
-    parts += _tube_at(sx, sy, 8.0, 4.6, z0 - 4.0, z0 + 0.01)
+    parts = mk.prism(capsule((sx, sy), 6.0, (px, sy), 3.5), [hole(sx, sy, 2.4, 24)], z0 + 1.0, z0 + 3.0, "horn_top")
+    parts += _tube_at(sx, sy, 8.2, 4.6, z0 - 4.0, z0 + 1.01)
+    parts += _tube_at(px, sy, 7.0, 4.6, z0, z0 + 1.01)
     parts += cyl(px, sy, 1.45, TIE_ROD_Z - 1.0, z0 + 0.01, 20)
     return parts
 
@@ -610,7 +613,7 @@ NOSE_X0, NOSE_X1 = 115.0 + NOSE_SHUT, 180.0
 NOSE_N = 2.2
 NOSE_W = pchip([115.3, 135, 145, 155, 162, 168, 174, 180], [48.8, 48.8, 46.6, 42.0, 37.0, 32.4, 28.6, 25.0])
 NOSE_TOP = pchip([115.3, 128, 140, 150, 157, 162, 166, 169, 172, 175, 178, 180],
-                 [46.0, 43.6, 40.4, 36.6, 32.6, 28.4, 23.8, 20.0, 16.6, 13.6, 11.4, 10.4])
+                 [46.0, 43.6, 40.4, 36.6, 32.8, 28.8, 24.4, 20.4, 16.6, 13.6, 11.4, 10.4])
 NOSE_TH = 2.4
 NOSE_TIP_R = 2.5                    # plan + side quarter-ellipse rounding of the tip
 NOSE_BLEND_X = 150.0                # canopy-matching box section -> wedge superellipse
@@ -619,15 +622,16 @@ NOSE_T_K = 0.38 * math.pi / 2       # box section: flank / roof-arc parameter sp
 
 # HC-SR04 (2 x 16 mm transducers, 26 mm pitch) in flush eye rings
 EYE_Y = 13.0
-EYE_Z = 20.0                        # ring centre on the nose skin
+EYE_Z = 21.5                        # raised +1.5 mm so lower PCB edge clears splitter cleanly
 EYE_BLEND_LEVELS = 12                # skin -> bezel blend rings
 EYE_TILT = 20.0                     # sensor axis pitched up (deg): skin follows the droop
 EYE_R = 8.1                         # 16.2 mm bore for the 16 mm cans
 EYE_BEZEL = 0.7                     # flat flush bezel ring round the can
 EYE_WIN_R = 11.0                    # blend radius from bezel to the nose skin
-EYE_DEPTH = 12.0                    # can length: PCB seats on the sleeve backs
+EYE_DEPTH = 8.5                     # sleeve depth (8.5 mm): leaves 3.5 mm behind sleeves for HC-49S crystal!
+EYE_PCB_OFFSET = 12.0               # transducer can length where PCB sits
 EYE_SLEEVE_R = 9.4
-HCSR04_PCB = (45.0, 20.0, 1.6)      # w x h x t
+HCSR04_PCB = (45.5, 20.5, 1.6)      # real w x h x t
 
 # V-156-1C25 bumper microswitch: lies flat (10.3 mm side vertical) on a pad on
 # the chassis deck inside the nose, hinge-roller lever forward on its outboard
@@ -635,14 +639,14 @@ HCSR04_PCB = (45.0, 20.0, 1.6)      # w x h x t
 SWITCH_L, SWITCH_W, SWITCH_H = 27.8, 10.3, 15.9
 SWITCH_PAD_T = 1.5
 SWITCH_X0 = 110.0
-SWITCH_Y = (-31.6, -31.6 + SWITCH_H)          # outboard face at -31.6 (right side)
+SWITCH_Y = (-30.6, -30.6 + SWITCH_H)          # +1.0 mm inboard so roller has >= 1.0 mm clearance to inner nose skin
 SWITCH_Z0 = CH_TOP + SWITCH_PAD_T
 SWITCH_HOLE_PITCH = 22.2
 FLEX_T = 1.0                        # flex-lip panel thickness (hinged at its front edge)
-FLEX_SLIT = 0.5                     # U-slit width round the panel
+FLEX_SLIT = 0.85                    # U-slit >= 4 layers wide so bottom slit never welds shut
 FLEX_LEN = 14.0
-FLEX_LIP = (NOSE_TH - 0.05, NOSE_TH + 0.8)   # labyrinth lips behind the U-slit (inset range)
-FLEX_LIP_W = 1.2                    # lip overlap past each slit edge (mm along the skin)
+FLEX_LIP = (NOSE_TH - 0.05, NOSE_TH + 1.6)   # deeper labyrinth lips behind wider 0.85 mm U-slit
+FLEX_LIP_W = 1.8                    # lip overlap past each slit edge (mm along the skin)
 
 
 def _se_point(w, h, t, n, z0=CH_Z0):
@@ -967,15 +971,16 @@ def _box_local(u0, u1, v0, v1, s0, s1, frame):
 
 
 def hcsr04_pocket(L):
-    """+Y half: hook clip over the PCB top edge behind the sleeve (the PCB
-    seats on both sleeve backs and stands on the splitter)."""
+    """+Y half: hook clip over the PCB top edge at s = -EYE_PCB_OFFSET
+    with 3.5 mm open cavity ahead of PCB for the central HC-49S crystal."""
     pw, ph, pt = HCSR04_PCB
-    s_front = -EYE_DEPTH
+    s_front = -EYE_PCB_OFFSET
     s_back = s_front - pt
     v_top = ph / 2.0
-    out = _box_local(-3.0, 3.0, 8.0, v_top + 1.4, s_front - 0.01, s_front + 1.0, L.eye)       # root on the sleeve
-    out += _box_local(-3.0, 3.0, v_top + 0.3, v_top + 1.4, s_back - 1.6, s_front + 0.5, L.eye)    # bridge over the edge
-    out += _box_local(-3.0, 3.0, v_top - 2.2, v_top + 1.4, s_back - 1.6, s_back - 0.3, L.eye)     # rear lip
+    # Bridge root runs along top edge of sleeve back (-EYE_DEPTH) to PCB clip at -EYE_PCB_OFFSET
+    out = _box_local(-3.0, 3.0, 8.2, v_top + 1.5, -EYE_DEPTH - 0.01, -EYE_DEPTH + 1.0, L.eye)
+    out += _box_local(-3.0, 3.0, v_top + 0.3, v_top + 1.5, s_back - 1.6, -EYE_DEPTH + 0.5, L.eye)
+    out += _box_local(-3.0, 3.0, v_top - 2.2, v_top + 1.5, s_back - 1.6, s_back - 0.2, L.eye)
     return out
 
 
@@ -1071,7 +1076,8 @@ def _nose_half():
 
 
 def splitter():
-    """Knife-edge splitter: 0.4 mm vertical lip, then a 20 deg top chamfer."""
+    """Knife-edge splitter: 0.4 mm vertical lip, 20 deg top chamfer,
+    kingpin reliefs (under 01a nut traps) & shallow HC-SR04 PCB clearance trough."""
     half = [(100.0, -46.0), (136.0, -46.0), (141.0, -62.0), (168.0, -62.0), (178.0, -49.0), (182.0, -28.0), (184.0, 0.0)]
     ring = half + [(x, -y) for x, y in reversed(half[:-1])]
     front = {(168.0, -62.0), (178.0, -49.0), (182.0, -28.0), (184.0, 0.0), (182.0, 28.0), (178.0, 49.0)}
@@ -1082,7 +1088,11 @@ def splitter():
         dists = dists[::-1][1:] + dists[::-1][:1]
     top = mk.offset_edges(ring_ccw, dists)
     holes = [hole(x, y, M3) for x, y in SPLITTER_HOLES]
-    return mk.tapered_prism([(4.0, ring_ccw), (4.4, ring_ccw), (CH_Z0, top)], holes, "splitter")
+    # Split vertically so top 2 mm (Z 5.0..7.0) holds a recessed PCB clearance slot (X 146..158, Y -24..+24)
+    base = mk.tapered_prism([(4.0, ring_ccw), (4.4, ring_ccw), (5.2, mk.offset_edges(ring_ccw, [d * 0.31 for d in dists]))], holes, "splitter_bot")
+    pcb_slot = rect(145.0, -24.0, 159.0, 24.0)
+    upper = mk.tapered_prism([(5.2, mk.offset_edges(ring_ccw, [d * 0.31 for d in dists])), (CH_Z0, top)], holes + [pcb_slot], "splitter_top")
+    return base + upper
 
 
 _NOSE_CACHE = []
@@ -1323,8 +1333,9 @@ def snap_clip(x, outside, locking, top_z, attach_y=None, tab=False):
     if attach_y is not None:                                          # bridge to the canopy wall
         ya, yb = sorted((attach_y, b1 if outside else b0))
         parts += mk.prism(_pointed(x, hw, ya, yb, 2.0), (), SNAP_ATTACH_Z[0], SNAP_ATTACH_Z[1], "snap_block")
-    if tab:                                                           # thumb release tab
-        parts += mk.prism(_pointed(x, hw, b1 - 0.01, b1 + 3.0, 2.0), (), z_bot, z_bot + 1.4, "thumb_tab")
+    if tab:                                                           # thumb release tab (reaches clear aft behind tyre when locking clip on 11b)
+        tx0, tx1 = (-135.0, x + hw) if x < -110.0 else (x - hw, x + hw)
+        parts += mk.prism(rect(tx0, b1 - 0.01, tx1, b1 + 3.2), (), z_bot, z_bot + 1.6, "thumb_tab")
     return parts
 
 
@@ -1340,14 +1351,33 @@ def canopy_clips(lo=-1e9, hi=1e9):
 
 
 def canopy_tongue():
-    """+Y slide tongue: drops in 12 mm aft, slides forward under the keeper."""
-    x0, x1 = TONGUE_X
-    return box(x0, KEEPER_Y[0] + SNAP_CLR, RAIL_TOP, x1 - 2.0 - SNAP_CLR, CANOPY_W(x0) - CANOPY_TH + 0.6, RAIL_TOP + TONGUE_T)
+    """Unused in vertical-lift hatch mode (kept empty helper for backwards compatibility)."""
+    return []
 
 
 def _shell(x0, x1):
     xs = _canopy_stations(x0, x1)
     return _canopy_half(1, xs, 0.0, math.pi, canopy_shell_gap) + _canopy_half(-1, xs, 0.0, math.pi, canopy_shell_gap)
+
+
+def _canopy_half_var(side, xs, t_lo_fn, t_hi, gap_fn, grow=0.0, th_fn=_canopy_th, m=44):
+    secs = []
+    for x in xs:
+        w, h, z0 = _canopy_dims(x, grow)
+        n = canopy_n(x)
+        th = th_fn(x)
+        g = gap_fn(x)
+        tl = t_lo_fn(x)
+        t_top = math.pi / 2 + SEAM_EPS if g is None else math.pi / 2 - g
+        t_top = min(t_top, t_hi)
+        outer, inner = [], []
+        for k in range(m + 1):
+            t = tl + (t_top - tl) * k / m
+            outer.append(_se_point(w, h, t, n, z0))
+            inner.append(_se_point(w - th, h - th, t, n, z0))
+        sec = outer + inner[::-1]
+        secs.append([(x, side * y, z) for y, z in sec])
+    return mk.loft(secs)
 
 
 # Front fenders / inner wheel-arch splash skirts (part of 11): the hatch flank
@@ -1358,7 +1388,7 @@ def _shell(x0, x1):
 # straight off and the wheels keep the full +/-20 deg lock.
 SKIRT_X0 = 62.0 + SNAP_CLR            # side-pod nose (POD_X1) + shut line
 SKIRT_Z0 = CH_TOP + 0.4
-SKIRT_ARCH = (90.0, 96.0, 35.5)      # arch start X, arch top X, band bottom Z
+SKIRT_ARCH = (89.5, 95.5, 36.5)      # stays < CANOPY_Z0(95.5)=38.5 -> 0 open edges; hides tie rod at X 89 and clears 74.5-track tyres!
 SKIRT_RELIEF = (76.0, 80.0, 98.0, 101.0, 1.2)   # wall thinned 2.2 -> 1.0 mm where the steering arm swings
 
 
@@ -1400,7 +1430,7 @@ def wheel_skirts():
 # the aperture shows only the lens - nothing of the steering bay behind it.
 CAM_SHROUD_WALL = 0.9
 CAM_SHROUD_CLR = 0.15
-CAM_SHROUD_X = (CAM_HEAD_FRONT_X + 3.0, CANOPY_X1 - 3.5)
+CAM_SHROUD_X = (CAM_HEAD_FRONT_X + 2.4, CANOPY_X1 - 3.5)
 
 
 def _shroud_r(x):
@@ -1473,21 +1503,33 @@ def port_bezel_split(tris):
 
 
 def canopy_hatch(shroud=True):
-    """11: battery hatch.  Two slide tongues at the front, four detent clips;
-    lifts straight off (the 11b sleeve sits under its rear edge).  Carries the
-    front fenders / wheel-arch skirts and the FPV camera cradle + lens shroud."""
+    """11: vertical-lift teardrop battery hatch (0 screws, 6 detent clips).
+    Carries the boxed steering splash skirts and FPV camera cradle + shroud."""
     parts = _shell(CANOPY_SPLIT_X, CANOPY_X1)
     for c in canopy_clips(CANOPY_SPLIT_X, CANOPY_X1):
         parts += c + mk.mirror(c, "y")
-    t = canopy_tongue()
-    parts += t + mk.mirror(t, "y") + camera_cradle() + wheel_skirts()
+    parts += camera_cradle() + wheel_skirts()
     return parts + camera_shroud() if shroud else parts
 
 
+def _rear_axle_t_lo(x):
+    if x <= -111.5 or x >= -88.5:
+        return 0.0
+    u = abs(x - REAR_AXLE_X) / 11.5
+    target_z = RAIL_TOP + (35.5 - RAIL_TOP) * math.sqrt(max(0.0, 1.0 - u * u))
+    w, h, z0 = _canopy_dims(x)
+    th = _canopy_th(x)
+    frac = max(0.0, min(0.95, (target_z - z0) / (h - th)))
+    return math.asin(frac ** (canopy_n(x) / 2.0))
+
+
 def kamm_cover():
-    """11b: Kamm-tail drive-bay cover.  Two thumb-release locking clips at the
-    tail, two detents; a 7 mm sleeve tucks under the hatch's rear edge."""
-    parts = _shell(CANOPY_X0, CANOPY_SPLIT_X)
+    """11b: Kamm-tail drive-bay cover with rear axle wheel-arch relief,
+    rear-extended thumb-release locking clips, and 6 mm lap sleeve under hatch 11."""
+    xs_main = sorted(set(_canopy_stations(CANOPY_X0, CANOPY_SPLIT_X)) |
+                     set(round(x, 4) for x in stations(-111.5, -88.5, 1.5)))
+    parts = _canopy_half_var(1, xs_main, _rear_axle_t_lo, math.pi, canopy_shell_gap) + \
+            _canopy_half_var(-1, xs_main, _rear_axle_t_lo, math.pi, canopy_shell_gap)
     off = CANOPY_TH + SNAP_CLR
     xs = stations(CANOPY_SPLIT_X - 0.5, CANOPY_SPLIT_X + CANOPY_LAP, 1.0)
     for s in (-1, 1):
@@ -1574,7 +1616,7 @@ def pod_clips():
     out = []
     for x in POD_CLIP_X:
         top = pod_lip_z(x, RAIL_Y1 + SNAP_CLR + SNAP_BEAM_T) - 0.2
-        out.append(snap_clip(x, True, False, top))
+        out.append(snap_clip(x, True, True, top, tab=True))
     return out
 
 
@@ -1587,8 +1629,8 @@ def side_pod_left():
         prof = mk.thick_polyline(line, th)
         secs.append([(x, y, z) for y, z in prof])
     parts = mk.loft(secs)
-    for x in POD_TAB_X:                                               # locating feet on the deck ledge
-        parts += mk.prism(rect(x - 6.0, RAIL_Y1 + SNAP_CLR, x + 6.0, 60.0), (), CH_TOP, CH_TOP + 2.4, "pod_tab")
+    for x in POD_TAB_X:                                               # locating feet on the deck ledge (+0.2 clearance)
+        parts += mk.prism(rect(x - 6.0, RAIL_Y1 + SNAP_CLR, x + 6.0, 60.0), (), CH_TOP + 0.2, CH_TOP + 2.5, "pod_tab")
     for c in pod_clips():
         parts += c
     return parts
@@ -1610,14 +1652,21 @@ DIFFUSER_STRAKES = ((TUNNEL_Y_IN, 2.0), (38.0, 1.6), (51.5, 2.8))   # |Y|, thick
 def rear_diffuser():
     """Flange pieces continue the keels from X -122 to -140 (the tunnels stay
     open between them); the ramp underside starts flush with the tunnel roof
-    (Z 7) and kicks up at 13 deg; strakes continue the keel lines at Z 4."""
+    (Z 7) and kicks up at 13 deg; strakes continue the keel lines at Z 4.
+    Outer flanges widened to +/-57.0 mm (>= 3.3 mm web) with Z 4..5.4 bottom pockets."""
     xa, xb = DIFFUSER_X
     yo = TUNNEL_Y_OUT(xa)
     centre = rect(xa, -TUNNEL_Y_IN, -122.0, TUNNEL_Y_IN)
-    parts = mk.prism(centre, [hole(x, y, M3) for x, y in BRACKET_HOLES[:2]], KEEL_Z, CH_Z0, "diffuser_flange")
+    cb_c = [hole(x, y, 6.2) for x, y in BRACKET_HOLES[:2]]
+    hl_c = [hole(x, y, M3) for x, y in BRACKET_HOLES[:2]]
+    parts = mk.prism(centre, cb_c, KEEL_Z, KEEL_Z + 1.4, "diffuser_flange_cb")
+    parts += mk.prism(centre, hl_c, KEEL_Z + 1.4, CH_Z0, "diffuser_flange")
     for s in (-1, 1):
-        ring = [(xa, s * yo), (-122.0, s * yo), (-122.0, s * 55.0), (-136.0, s * 55.0), (xa, s * 53.5)]
-        parts += mk.prism(mk.ensure_ccw(ring), [hole(-131.0, s * 52.5, M3)], KEEL_Z, CH_Z0, "diffuser_flange")
+        ring = [(xa, s * yo), (-122.0, s * yo), (-122.0, s * 57.5), (-136.0, s * 57.5), (xa, s * 55.5)]
+        cb_o = [hole(-131.0, s * 53.8, 5.8)]
+        hl_o = [hole(-131.0, s * 53.8, M3)]
+        parts += mk.prism(mk.ensure_ccw(ring), cb_o, KEEL_Z, KEEL_Z + 1.4, "diffuser_flange_o_cb")
+        parts += mk.prism(mk.ensure_ccw(ring), hl_o, KEEL_Z + 1.4, CH_Z0, "diffuser_flange_o")
     k = math.tan(math.radians(DIFFUSER_ANGLE))
     rise = (xa - xb) * k
     ramp = [(xa, CH_Z0), (xb, CH_Z0 + rise), (xb, CH_Z0 + rise + DIFFUSER_T), (xa, CH_Z0 + DIFFUSER_T)]
@@ -1657,16 +1706,16 @@ def kamm_flap():
         parts += k if s > 0 else mk.mirror(k, "y")
     hx, hz = FLAP_HORN                                                 # control horn above the servo
     zt = canopy_inner_z(hx, 0.0) + 0.6
-    horn = [(hx - 2.2, hz - 2.2), (hx + 2.2, hz - 2.2), (hx + 2.2, zt), (hx - 2.2, zt)]
-    parts += extrude(horn, [circle(hx, hz, 0.6, 12)], 0.3, 1.9, "xz", "flap_horn")
+    horn = [(hx - 2.4, hz - 2.4), (hx + 2.4, hz - 2.4), (hx + 2.4, zt), (hx - 2.4, zt)]
+    parts += extrude(horn, [circle(hx, hz, 0.75, 12)], 0.3, 1.9, "xz", "flap_horn")
     return parts
 
 
 def flap_bracket():
     """Base on the chassis tail (3 x M3, two shared with the diffuser), two
-    hinge cheeks for the 1.75 mm pin, SG90 cradle + ear posts."""
+    hinge cheeks for the 1.75 mm pin, SG90 cradle + ear posts. (>= 3.8 mm screw webs)."""
     x0, y0, z0, x1, y1, z1 = SG90_BODY
-    base = [(-145.0, -31.5), (-112.6, -31.5), (-112.6, y1 + 0.3), (-128.0, y1 + 0.3), (-128.0, 30.0), (-145.0, 30.0)]
+    base = [(-141.5, -34.5), (-112.6, -34.5), (-112.6, y1 + 0.3), (-128.0, y1 + 0.3), (-128.0, 30.0), (-141.5, 30.0)]
     parts = mk.prism(base, [hole(x, y, M3) for x, y in BRACKET_HOLES], CH_TOP, z0, "bracket_base")
     px, pz = FLAP_PIVOT
     cheek = [(-133.0, CH_TOP), (-121.6, CH_TOP), (-121.6, pz - 4.0), (px + 2.6, pz - 1.5)]
@@ -1915,7 +1964,7 @@ def _side_by_side(a, b, gap=8.0, axis=0):
 
 def print_knuckle(left=True):
     m = knuckle_left() if left else knuckle_right()
-    return mk.rotate(m, "x", 90 if left else -90)     # stub axle points up
+    return mk.rotate(m, "x", 180)     # flat block/arm top face down; stub axle prints horizontally!
 
 
 def print_tie_rod_horn():
@@ -1928,10 +1977,18 @@ def print_pods():
     return _side_by_side(side_pod_left(), side_pod_right(), 8.0, 1)
 
 
-
-
 def print_bushings():
-    return bushing() + mk.translate(bushing(), BEARING_OD + 6.0, 0, 0)
+    """05a: 2x 608-size PLA bushings + 2x 14mm wheel spacers + 1x 52.8mm center axle spacer + 4x 16mm hub washers."""
+    parts = bushing() + mk.translate(bushing(), BEARING_OD + 5.0, 0.0, 0.0)
+    # 2x 20.0mm outer bearing spacers (Y=45..65 on rear axle)
+    parts += mk.translate(star_band(circle(0, 0, 6.0, 32), circle(0, 0, 4.15, 32), 0.0, 20.0), 6.0, 26.0, 0.0)
+    parts += mk.translate(star_band(circle(0, 0, 6.0, 32), circle(0, 0, 4.15, 32), 0.0, 20.0), 22.0, 26.0, 0.0)
+    # 1x 52.8mm center axle spacer (Y=-38..+14.8, clamping -Y bearing inner race to spur gear face)
+    parts += mk.translate(star_band(circle(0, 0, 6.0, 32), circle(0, 0, 4.15, 32), 0.0, 52.8), 38.0, 26.0, 0.0)
+    # 4x 16mm wheel retainer washer caps (OD 16 mm, bore 3.3 mm, T 2.4 mm)
+    for k in range(4):
+        parts += mk.translate(star_band(circle(0, 0, 8.0, 40), circle(0, 0, 1.65, 24), 0.0, 2.4), 8.0 + k * 19.0, 45.0, 0.0)
+    return parts
 
 
 
@@ -1943,14 +2000,14 @@ FASTENERS = [
     ("01a/01b chassis lap splice", "M3 x 12 + nut", len(LAP_HOLES)),
     ("02 rear motor / axle bulkhead", "M3 x 16", len(PAD_HOLES)),
     ("06/07 kingpins", "M3 x 25", 2),
-    ("08 tie rod + MG90S horn pins", "M3 x 12", 3),
-    ("09 wheel retainers", "M3 x 8 + washer", 4),
+    ("08 tie rod + steering arms", "M3 x 12", 2),
+    ("09 wheel retainers", "M3 x 10 + 16mm cap", 4),
     ("10 splitter", "M3 x 10", len(SPLITTER_HOLES)),
     ("13 diffuser outer flange", "M3 x 12", len(DIFFUSER_OUTER_HOLES)),
     ("15 flap bracket (2 also clamp 13)", "M3 x 16", len(BRACKET_HOLES)),
-    ("11 battery hatch", "tool-free: 2 slide tongues + 4 detent clips", 0),
-    ("11b Kamm-tail cover", "tool-free: 2 thumb-release clips + 2 detents + lap sleeve", 0),
-    ("12 side skirts", "tool-free: 3 snap clips per side", 0),
+    ("11 battery hatch", "tool-free: 6 detent clips + rear sleeve", 0),
+    ("11b Kamm-tail cover", "tool-free: 2 rear locking tabs + 2 detents", 0),
+    ("12 side skirts", "tool-free: 3 locking clips per side", 0),
 ]
 # previous revision (tall cockpit + GT wing), from its hardware list
 FASTENERS_PREVIOUS = {"total": 47, "covers_11_12": 14}
@@ -2035,7 +2092,7 @@ def hardware_blue():
     parts = box(bx - 6.0, by - 11.3, CH_Z0, bx + 6.0, by + 11.3, CH_Z0 + 22.5)     # MG90S
     parts += box(bx - 6.0, by - 16.2, CH_TOP + 11.0, bx + 6.0, by + 16.2, CH_TOP + 13.5)
     parts += cyl(SERVO_SHAFT[0], SERVO_SHAFT[1], 5.8, CH_Z0 + 22.5, TIE_ROD_Z - 0.6, 32)
-    parts += box(-48.0, 25.0, CH_TOP, -20.0, 43.0, CH_TOP + 9.0)                     # ESC
+    parts += box(-48.0, 34.0, CH_TOP, -20.0, 44.0, CH_TOP + 18.0)                     # ESC (edge-mounted over vents, clears transverse 18650 pack)
     parts += box(NANO_C[0] - 22.5, NANO_C[1] - 9.0, CH_TOP + 6.0, NANO_C[0] + 22.5, NANO_C[1] + 9.0, CH_TOP + 7.6)
     parts += box(RA02_C[0] - 13.0, RA02_C[1] - 13.0, CH_TOP + 6.0, RA02_C[0] + 13.0, RA02_C[1] + 13.0, CH_TOP + 7.6)
     parts += box(*CAM_BOARD)                                                          # ESP32-CAM board
@@ -2049,11 +2106,11 @@ def hardware_silver():
     parts += hcsr04_cans()
     px, pz = FLAP_PIVOT
     parts += cyl(px, pz, 0.85, -FLAP_KNUCKLE_Y[1] - 0.6, FLAP_KNUCKLE_Y[1] + 0.6, 12, axis="y")   # hinge pin
-    sx, sz = SG90_SHAFT                                                               # servo horn + wire link
+    sx, sz = SG90_SHAFT                                                               # servo horn (-X arm) + wire link
     hx, hz = FLAP_HORN
     parts += cyl(sx, sz, 3.0, SG90_BODY[4], SG90_BODY[4] + 1.6, 20, axis="y")
-    parts += box(sx - 1.2, SG90_BODY[4] + 1.6, sz, sx + 1.2, SG90_BODY[4] + 3.0, sz + 10.6)
-    parts += _rod((sx, 1.1, sz + 10.0), (hx, 1.1, hz), 0.5)
+    parts += box(sx - 10.5, SG90_BODY[4] + 1.6, sz - 1.2, sx, SG90_BODY[4] + 3.0, sz + 1.2)
+    parts += _rod((sx - 9.5, 1.1, sz), (hx, 1.1, hz), 0.5)
     return parts
 
 
@@ -2099,16 +2156,16 @@ def switch_v156():
 
 
 def hcsr04_board():
-    """HC-SR04 PCB seated on both sleeve backs (render stand-in)."""
+    """HC-SR04 PCB seated at s = -EYE_PCB_OFFSET behind the sleeves (render stand-in)."""
     L = nose_layout()
     pw, ph, pt = HCSR04_PCB
-    return _box_local(-EYE_Y - pw / 2.0, -EYE_Y + pw / 2.0, -ph / 2.0, ph / 2.0, -EYE_DEPTH - pt, -EYE_DEPTH, L.eye)
+    return _box_local(-EYE_Y - pw / 2.0, -EYE_Y + pw / 2.0, -ph / 2.0, ph / 2.0, -EYE_PCB_OFFSET - pt, -EYE_PCB_OFFSET, L.eye)
 
 
 def hcsr04_cans():
     """The two 16 mm transducer cans; their mesh faces sit 0.3 mm behind the flush bezel plane."""
     L = nose_layout()
-    can = mk.translate(cyl(0.0, 0.0, 7.95, -EYE_DEPTH, -0.3, 40), 0.0, 0.0, 0.0)
+    can = mk.translate(cyl(0.0, 0.0, 7.95, -EYE_PCB_OFFSET, -0.3, 40), 0.0, 0.0, 0.0)
     pc, d, e1, e2 = L.eye
     m = ((e1[0], e2[0], d[0]), (e1[1], e2[1], d[1]), (e1[2], e2[2], d[2]))
     c = mk.affine(can, m, pc)
@@ -2156,7 +2213,7 @@ def assembly():
     out.append(("bushings", _pose_y(bushing(), REAR_AXLE_X, UPRIGHT_Y + 3.0, AXLE_Z) +
                 _pose_y(bushing(), REAR_AXLE_X, -UPRIGHT_Y - 3.0 - BEARING_W, AXLE_Z), "bearing"))
     axle = mk.rotate(rear_axle(), "z", 90)
-    out.append(("axle", mk.translate(axle, REAR_AXLE_X, -82.0, AXLE_Z), "axle"))
+    out.append(("axle", mk.translate(axle, REAR_AXLE_X, -85.5, AXLE_Z), "axle"))
     wl = []
     for x in (FRONT_AXLE_X, REAR_AXLE_X):
         wl += _pose_y(wheel(), x, TRACK_HALF + WHEEL_W / 2, AXLE_Z, toward_plus_y=False)

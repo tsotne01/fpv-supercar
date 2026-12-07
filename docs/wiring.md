@@ -294,7 +294,7 @@ If you build your own `3S` pack using three `18650 3.7 V (2900 mAh)` cells and a
    - **`8.4V`** → Bridge between Cell 2 `+` and Cell 3 `−`
    - **`12.6V`** → Cell 3 Positive (`B+`)
    - **`⊕ (P+)` & `⊖ (P−)`** → **Common charge & discharge `XT60` port** (`⊕` = Red `+`, `⊖` = Black `−`). Many `HW-288` boards start sleeping at `0 V` on `P+/P−` until momentarily touched with `12.6 V` on `P+/P−`.
-4. **Insulate & Mount Inside Variant A Bay:** Place all 3 cells flat side-by-side (`~65 × 56 × 19 mm`) inside `01b_chassis_rear` (`91 mm` wide deck, Velcro slots underneath), insulate the `HW-288` PCB with Kapton/heat-shrink so solder pads can never short against the metal cell cans, and strap the pack flat (`~37 mm` total height vs `57 mm` inner canopy roof).
+4. **Insulate & Mount Inside Variant A Bay:** Orient all 3 cells flat **transversely** across the car (`~55.8 mm` along `X = −46.0..+9.8 mm` × `65 mm` across `Y = ±32.5 mm`) on `01b_chassis_rear` so the front end clears `Arduino Nano` (`X = 12.5`) by `+2.7 mm` and the `91 mm` deck leaves `Y = ±34..44 mm` clear on the rails for edge-mounting the `30A ESC` (`+Y`) and `5V UBEC` (`−Y`). Insulate the `HW-288` PCB with Kapton/heat-shrink flat on top of the cells (`~37 mm` total vs `57 mm` inner roof).
 5. **Charging Safely on an Adjustable 12 V CV/CC Supply:**
    - **Unplug the `XT60` from the car completely.**
    - Turn the power supply ON **before** connecting the battery and dial it to **`12.60 V`** (`NOT` `12.0 V`, never `> 12.6 V`) and **`1.0 A – 1.5 A`** current limit (`~0.35C–0.5C`).

@@ -9,18 +9,18 @@ An open-source, **1:12 PLA-printable brushless RC supercar** and ergonomic handh
 ## Key Highlights
 
 - **Variant A Unmanned Aero + Venturi Underbody:**
-  - `62.0 mm` overall roof height (`-35.0%` frontal area: `8,515 mm²` vs `13,108 mm²`), sealed Speedtail/XL1-inspired nose (`Cd_proxy` body `0.235`, nose + splitter `0.287`), underbody Venturi tunnels (`1.62` inlet:throat → `13.3°` Venturi diffuser `2.98` exit:throat), and flush **active Kamm-tail aero flap** (`0°` cruise / `+18°` air-brake & downforce trim).
+  - `62.0 mm` overall roof height (`-32.8%` frontal area: `8,810 mm²` vs `13,108 mm²`), sealed Speedtail/XL1-inspired nose (`Cd_proxy` body `0.240`, nose + splitter `0.293`), underbody Venturi tunnels (`1.62` inlet:throat → `13.3°` Venturi diffuser `2.98` exit:throat), and flush **active Kamm-tail aero flap** (`0°` cruise / `+18°` air-brake & downforce trim).
 - **Hidden Safety & Clean Exterior:**
   - Twin flush `HC-SR04` ultrasonic transducers canted `+20°` in dish bezels (`1.5 mm` internal margin).
   - `V-156-1C25` impact switch hidden behind a flexible right-flank bumper lip (`0.6 mm` travel, `0.84%` peak PLA strain).
-  - Boxed Ackermann front steering (`±20°` full-lock sweep keeping `1.3 mm` clearance) and a matte-shrouded windshield `24-pin FPC` FPV camera port (`444 mm` forward road sightline).
+  - Boxed Ackermann front steering (`±20°` full-lock sweep keeping `1.2 mm` clearance on `±21°` sweep) and a matte-shrouded windshield `24-pin FPC` FPV camera port (`444 mm` forward road sightline).
 - **Tool-Free Trackside Service:**
-  - Canopy hatch (`11`), Kamm-tail cover (`11b`), and Venturi side skirts (`12`) use **zero screws** (`30 × M3` fasteners total across the entire structural chassis, down from `47`).
+  - Canopy hatch (`11`), Kamm-tail cover (`11b`), and Venturi side skirts (`12`) use **zero screws** (`29 × M3` fasteners total across the entire structural chassis, down from `47`).
 - **433 MHz LoRa (`Ra-02` / SX1278) Telemetry Link & Multi-Display Controller:**
   - Bidirectional `433.92 MHz` control + live telemetry (speed limit %, obstacle distance, active flap state, battery/failsafe status, RSSI/SNR) with CRC-verified protocol packets and automatic `450 ms` neutral-throttle failsafe.
   - Supports **Arduino Nano (`ATmega328P`)** and **USB-C `LGT8F328P` clones** (16 MHz guarded car build), plus 6 selectable controller display modes (`0.96" OLED`, `1.8" ST7735 TFT`, `5461AS` 7-seg 3-digit direct or 4-digit via `74HC595`, Serial, or Headless).
 - **Elegoo Neptune 4 Ready Out of the Box:**
-  - All 23 STLs (26 printed instances) pack cleanly onto **7 pre-tuned Elegoo Neptune 4 (`225 × 225 mm`) plates**: **`787.34 g PLA`** total (**Car:** `641.83 g` / `34h 12m`, **Controller:** `145.51 g` / `3h 49m`).
+  - All 23 STLs (26 printed instances) pack cleanly onto **8 pre-tuned Elegoo Neptune 4 (`225 × 225 mm`) plates**: **`822.27 g PLA`** total (**Car:** `677.52 g` / `37h 39m`, **Controller:** `144.75 g` / `3h 48m`).
 
 ---
 
@@ -38,6 +38,7 @@ An open-source, **1:12 PLA-printable brushless RC supercar** and ergonomic handh
 ![Neptune 4 Packed Plates](docs/images/neptune4_plates_preview.png)
 ![Full Wiring Schematic](docs/images/wiring_diagram.png)
 ![3S 18650 + HW-288 BMS & Charging Schematic](docs/images/battery_bms_wiring_diagram.png)
+![Internal Packaging & Clearance Blueprint](docs/images/internal_layout_dimensions.png)
 
 </details>
 
@@ -63,7 +64,7 @@ Start 100% 3D-printed with common budget electronics (**Stage 1**), then drop in
    ```bash
    pip install pillow
    python cad/generate_stl.py          # Generates & verifies all 23 watertight STLs
-   python cad/pack_plates.py --slice   # Packs 7 Neptune 4 plates + slices print_ready/usb_gcode/*.gcode
+   python cad/pack_plates.py --slice   # Packs 8 Neptune 4 plates + slices print_ready/usb_gcode/*.gcode
    ```
    *(Pre-tuned OrcaSlicer profiles live in [`cad/profiles/`](cad/profiles/). Full CAD metrics & tolerances are documented in [`cad/README.md`](cad/README.md).)*
 3. **Wire Car & Controller:** Follow [`docs/wiring.md`](docs/wiring.md) (be sure to fit the `433 MHz` antennas before power-up and disconnect the ESC `+5 V` red wire when using the external UBEC).
@@ -91,7 +92,7 @@ fpv-supercar/
 │   ├── pack_plates.py            # Elegoo Neptune 4 shelf packer + OrcaSlicer CLI wrapper
 │   ├── profiles/                 # Resolved Neptune 4 PLA + 4 per-group OrcaSlicer profiles
 │   ├── stl/                      # 23 watertight binary STL parts
-│   └── plates/                   # 7 packed Neptune 4 STL build plates
+│   └── plates/                   # 8 packed Neptune 4 STL build plates
 ├── firmware/
 │   ├── README.md                 # Arduino IDE & LGT8F328P setup, Ra-02 guide, calibration
 │   ├── common/protocol.h         # Canonical LoRa packet & RF definitions
@@ -109,7 +110,7 @@ fpv-supercar/
 
 ## Documentation Index
 
-- [**Assembly & Print Tutorial (`docs/assembly-tutorial.md`)**](docs/assembly-tutorial.md) — Step-by-step build, 7-plate Neptune 4 schedule, tire mod, calibration, and Stage 2 upgrade.
+- [**Assembly & Print Tutorial (`docs/assembly-tutorial.md`)**](docs/assembly-tutorial.md) — Step-by-step build, 8-plate Neptune 4 schedule, tire mod, calibration, and Stage 2 upgrade.
 - [**Bill of Materials (`docs/bom.md`)**](docs/bom.md) — Electronics, batteries, M3 fasteners, and optional upgrades.
 - [**Wiring Guide (`docs/wiring.md`)**](docs/wiring.md) — Power isolation, `Ra-02` voltage dividers, pin maps, and internal RF antenna tips.
 - [**CAD & Engineering Notes (`cad/README.md`)**](cad/README.md) — Variant A aerodynamics, DoD scorecard, snap-fit strain analysis, and gear geometry.

@@ -353,31 +353,27 @@ def render():
     rect(dx0, dy0, dx1, dy1, fill=(28, 34, 44), outline=BLUE, width=2, r=8)
     text(1450, 1068, "01b CHASSIS DECK (91 mm clear width)", size=13, color=BLUE, style="bold", anchor="mm")
 
-    # 3 flat cells side by side horizontally (length along X = 65 mm, width across Y = 56 mm)
-    for idx, off_y in enumerate((-84, 0, 84)):
-        cy = 1215 + off_y
-        rect(1285, cy - 34, 1595, cy + 34, fill=CELL_TEAL, outline=CELL_EDGE, width=2, r=8)
+    # 3 flat cells placed TRANSVERSELY across Y (65 mm wide across Y = +/-32.5, 55.8 mm along X = -46..+9.8)
+    for idx, off_x in enumerate((-74, 0, 74)):
+        cx = 1445 + off_x
+        rect(cx - 32, 1095, cx + 32, 1320, fill=CELL_TEAL, outline=CELL_EDGE, width=2, r=8)
         if idx != 1:
-            lbl_y = cy - 16 if idx == 0 else cy + 16
-            text(1440, lbl_y, f"18650 #{idx + 1} (65 x 18.5 mm)", size=12, color=INK, style="bold", anchor="mm")
+            text(cx, 1122 if idx == 0 else 1295, f"#{idx + 1}", size=12, color=INK, style="bold", anchor="mm")
 
-    # BMS PCB mounted flat on top of pack (dashed outline sits strictly inside cell #1/#3 bands without crossing labels)
-    dashed_rect(1335, 1142, 1545, 1288, ORANGE, width=2, dash=8, gap=5)
-    rect(1345, 1175, 1535, 1255, fill=(22, 82, 48), outline=PCB_EDGE, width=2, r=6)
-    text(1440, 1205, "HW-288 BMS (55 x 41 mm)", size=13, color=INK, style="bold", anchor="mm")
-    text(1440, 1228, "insulated on top of cells", size=12, color=(200, 245, 215), anchor="mm")
+    # BMS PCB mounted flat on top of pack
+    dashed_rect(1365, 1142, 1525, 1278, ORANGE, width=2, dash=8, gap=5)
+    rect(1375, 1172, 1515, 1248, fill=(22, 82, 48), outline=PCB_EDGE, width=2, r=6)
+    text(1445, 1200, "HW-288 BMS", size=13, color=INK, style="bold", anchor="mm")
+    text(1445, 1222, "(55 x 41 on top)", size=11, color=(200, 245, 215), anchor="mm")
 
-    text(1450, 1358, "Velcro straps through 01b floor slots hold pack firmly", size=13, color=GREEN, style="bold", anchor="mm")
+    text(1450, 1358, "Transverse X -46..+9.8 clears Nano & edge ESC/UBEC", size=13, color=GREEN, style="bold", anchor="mm")
 
     # Fitment specs on right side of Box 4
     specs = [
-        ("Deck Width:", ["3 x 18650 flat = 56 mm wide vs 91 mm deck (+35 mm margin)."]),
-        ("Bay Length:", ["18650 = 65 mm along X (-46..+20 mm), clears mount & Nano."]),
-        ("Roof Clearance:", [
-            "Flat pack (19 mm) + insulated BMS (6 mm) reaches Z = 37 mm;",
-            "canopy roof inner Z = 57 mm -> +20 mm clear headroom!",
-        ]),
-        ("Service Access:", ["Lift tool-free hatch (11), unplug XT60, undo Velcro straps."]),
+        ("Transverse Width:", ["Cells 65 mm across Y = +/-32.5 mm vs 91 mm clear deck;"]),
+        ("ESC / UBEC Clear:", ["Edge-mounted 30A ESC & 5V UBEC sit at +/-34..44 mm (+1.5 mm gap)."]),
+        ("Bay Length:", ["55.8 mm along X = -46..+9.8 mm -> clears 02 (+6 mm) & Nano (+2.7 mm)."]),
+        ("Roof Clearance:", ["Pack (19 mm) + BMS (6 mm) = Z 37 vs 57 mm roof -> +20 mm headroom."]),
     ]
     sy = 1058
     for k, lines in specs:

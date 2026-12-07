@@ -45,26 +45,26 @@ open (non-watertight) edges. It also deletes stale STLs from earlier revisions.
 
 | STL | Size X x Y x Z (mm) | Notes |
 | --- | --- | --- |
-| `01a_chassis_front.stl` | 150 x 115 x 23.1 | Lower lap tongue; MG90S pocket + ear posts; Nano (43.18 x 15.24) and Ra-02 (20 x 20) M2 standoffs; 3 x 4 universal M3 grid; kingpin and splitter holes; **Venturi keels** (X -10..62, Z 4); side rails with snap windows; 2 tongue keepers for the hatch; V-156-1C25 pad (2 x M2 pilots) with a lever guard / locating fence inside the nose |
+| `01a_chassis_front.stl` | 150 x 115 x 19.8 | Lower lap tongue; MG90S pocket + ear posts; Nano (43.18 x 15.24) and Ra-02 (20 x 20) M2 standoffs; 3 x 4 universal M3 grid; captive M3 hex kingpin nut traps; splitter holes; **Venturi keels** (X -10..62, Z 4); side rails stopping at X 58; V-156-1C25 pad (2 x M2 pilots) with lever guard |
 | `01b_chassis_rear.stl` | 150 x 115 x 18.0 | Upper lap tongue; spur-gear well; drive-module, diffuser and flap-bracket holes; keels (X -122..-10, centre keel notched round the spur); 2 battery Velcro strap slot pairs; ESC + motor vents; side rails with snap windows |
-| `02_rear_motor_axle_mount.stl` | 75 x 90 x 41 | Twin bearing towers with **22.0 mm x 7 mm 608zz pockets** + shoulder; slotted motor plate (28.0 to 31.0 mm centre distance), plate top lowered to Z 53 to sit under the Kamm cover |
-| `03a_pinion_14t_a2212_3mm2.stl` | 16 x 16 x 16 | M1.0 14T, 3.2 mm bore, collar with radial M3 set-screw window |
-| `03b_pinion_14t_rs2205_m5.stl` | 16 x 16 x 14 | M1.0 14T, 5.0 mm bore, hex M5 nut trap; the prop-shaft nut clamps it |
-| `04_spur_gear_42t.stl` | 44 x 44 x 12 | M1.0 42T, 3:1, hex socket keys onto the axle |
-| `04b_spur_gear_48t.stl` | 50 x 50 x 12 | M1.0 48T, 3.43:1 high-torque option for the RS2205 |
-| `05a_bushing_608_printable.stl` | 50 x 22 x 7 | 2 x PLA sleeve bushings, 22 OD / 8.3 ID / 7 wide (608zz envelope) |
-| `05b_rear_axle_shaft.stl` | 164 x 8 x 7.4 | 8 mm axle printed on a flat; 6.9 mm hex ends + centre hex; 2.5 mm pilot through for M3 end screws |
-| `06_front_steering_knuckle_left.stl` | 26 x 22 x 50 | Kingpin block, 6.5 mm stub axle, Ackermann steering arm |
-| `07_front_steering_knuckle_right.stl` | 26 x 22 x 50 | Mirror of 06 |
-| `08_steering_tie_rod_and_horn.stl` | 28 x 83 x 7.4 | Tie rod with slotted centre + MG90S horn with drop pin |
-| `09_wheel_rim.stl` | 54 x 54 x 22 | Twin 5-spoke rim, 2 mm recessed tread channel, 7.1 mm hex hub (print 4) |
-| `10_aero_front_splitter_nose.stl` | 84 x 124 x 42 | **Variant A sealed nose**: one continuously lofted Speedtail / XL1-style wedge skin, no intakes, no fins; twin Ø16 HC-SR04 transducer faces flush in round bezel rings (sensor axis +20°) with 12 mm sleeves and a PCB hook clip behind them; low-profile **flex-lip** bumper panel (U-slit + labyrinth lips) that presses the hidden V-156-1C25 switch; knife-edge splitter |
-| `11_aero_teardrop_canopy_hatch.stl` | 171 x 103 x 49.6 | **Battery hatch**, X -56..115: teardrop roof (top Z 62), front fenders with **inner wheel-arch splash skirts** down to the deck (they box in the MG90S, horn and tie rod), round windshield lens port with a matte-black **lens shroud** (Ø15 bezel station 9 mm inside the mouth), FPC camera cradle, 2 front slide tongues, 4 detent clips |
-| `11b_aero_kamm_tail_cover.stl` | 72 x 112.4 x 46.2 | **Kamm-tail cover**, X -122..-56, bridges the rear drive bay: 6 mm lap sleeve under the hatch, 2 locking clips with thumb-release tabs, 2 detents |
-| `12_aero_side_skirts_arches.stl` | 132 x 48.2 x 37.7 | Left + right side pods printed as a pair; chined skirt down to Z ≈ 4.4 seals the outside of the tunnels; 3 snap clips per side |
-| `13_aero_rear_diffuser.stl` | 59 x 110 x 15.5 | **13° Venturi diffuser**: flange pieces continue the keels to X -140, ramp starts at the tunnel roof (Z 7), 6 strakes at Z 4 |
-| `14_active_kamm_tail_flap.stl` | 18.3 x 88 x 11.1 | **Active Kamm-tail flap**: last 17 mm of the roof, hinge knuckles on a 1.9 mm pin, control horn; 0° flush, up to 18° |
-| `15_kamm_flap_servo_bracket.stl` | 32.4 x 61.5 x 35.1 | SG90 bracket on the chassis tail: 2 hinge cheeks, servo side rails, ear posts with M2 pilots; 3 x M3 (2 shared with 13) |
+| `02_rear_motor_axle_mount.stl` | 75 x 90 x 41.0 | Twin bearing towers with **22.0 mm x 7 mm 608zz pockets** + shoulder; slotted motor plate (28.0 to 31.0 mm centre distance, shifted +4 mm along +Y so A2212/RS2205 shafts reach pinion lock), top Z 53 |
+| `03a_pinion_14t_a2212_3mm2.stl` | 16 x 15.7 x 14.0 | M1.0 14T, 3.2 mm bore, solid reinforced collar with radial M3 set-screw boss |
+| `03b_pinion_14t_rs2205_m5.stl` | 16 x 15.7 x 11.5 | M1.0 14T, 5.0 mm bore + recessed hex M5 nut trap (`Y 20..25`) for short RS2205 prop shafts |
+| `04_spur_gear_42t.stl` | 44 x 43.9 x 22.8 | M1.0 42T, 3:1, 7.15 mm hex socket + 14.8 mm hub clamping against +Y bearing inner race |
+| `04b_spur_gear_48t.stl` | 50 x 50 x 22.8 | M1.0 48T, 3.43:1 high-torque option for RS2205 with 14.8 mm hub spacer |
+| `05a_bushing_608_printable.stl` | 83.9 x 63.9 x 52.8 | 2 x PLA sleeve bushings (21.75 OD / 8.35 ID / 7 W), 2 x 20 mm outer spacers, 1 x 52.8 mm center spacer, 4 x Ø16 mm wheel retainer caps |
+| `05b_rear_axle_shaft.stl` | 171 x 8 x 6.9 | 171 mm uniform 6.9 mm full-hex axle (slides cleanly through 04 spur AND 608zz/05a); M3 end pilots |
+| `06_front_steering_knuckle_left.stl` | 25.8 x 54.3 x 20.0 | Prints flat upside-down with horizontal Ø6.85 mm stub (0.35 mm proud shoulder trap), 19.5 mm block |
+| `07_front_steering_knuckle_right.stl` | 25.8 x 54.3 x 20.0 | Mirror of 06 |
+| `08_steering_tie_rod_and_horn.stl` | 31.9 x 83.8 x 7.4 | Tie rod with widened ±3.6 mm centre slot + counterbored M2 MG90S horn with drop pin |
+| `09_wheel_rim.stl` | 54 x 54 x 22 | Twin 5-spoke rim, 2 mm recessed tread channel, 7.15 mm hex hub (print 4, support-free) |
+| `10_aero_front_splitter_nose.stl` | 84 x 124 x 42 | **Variant A sealed nose**: Speedtail/XL1-style wedge skin; twin Ø16 HC-SR04 eyes (+20° tilt) with 8.5 mm sleeves (crystal gap) + hook clip; 0.85 mm U-slit **flex-lip** + deeper labyrinth lips pressing hidden V-156-1C25; recessed PCB slot in splitter |
+| `11_aero_teardrop_canopy_hatch.stl` | 171 x 103 x 49.6 | **Vertical-lift battery hatch**, X -56..115: roof max Z 62, front splash skirts (box in MG90S/tie rod while clearing ±21° 76 mm track), matte windshield **lens shroud**, FPC cradle, 6 detent clips (no horizontal slide tongues) |
+| `11b_aero_kamm_tail_cover.stl` | 85 x 112.8 x 46.2 | **Kamm-tail cover**, X -122..-56, bridges drive bay: rear axle U-arch notch (4.1 mm clear), 6 mm recessed lap sleeve under hatch 11, 2 locking clips with rear-extended thumb tabs, 2 detents |
+| `12_aero_side_skirts_arches.stl` | 132 x 48.3 x 37.9 | Left + right side pods printed as a pair; chined skirt down to Z ≈ 4.4 seals tunnels; 3 **locking** snap clips per side |
+| `13_aero_rear_diffuser.stl` | 59 x 115 x 15.5 | **13° Venturi diffuser**: flanges widened to ±57.5 mm with counterbored Z 4..5.4 pockets, 6 strakes at Z 4 |
+| `14_active_kamm_tail_flap.stl` | 18.3 x 88 x 13.4 | **Active Kamm-tail flap**: last 17 mm of roof, hinge knuckles, lowered horn at (-133, 39.5) (65.7° min trans. angle); 0..18° |
+| `15_kamm_flap_servo_bracket.stl` | 32.0 x 64.5 x 35.1 | SG90 bracket on chassis tail: 2 hinge cheeks, servo side rails, ear posts; 3 x M3 (2 shared with 13) |
 | `16_controller_bottom.stl` | 184 x 122 x 32 | Ergonomic gamepad shell with curved grips; Nano/ESP32 and Ra-02 standoffs, KY-023 bay, SMA notch, USB-C / power-bank exit, 4 M3 case bosses |
 | `17_controller_top.stl` | 184 x 122 x 6.1 | Lid: 76 x 52 TFT window with a 100 x 58 locating rim and 4 x M3 PCB bosses (92 x 51), KY-023 under the left thumb, pot + mode toggle under the right thumb |
 | `18_controller_display_bezel.stl` | 88 x 64 x 11.3 | Stage 1 adapter that snaps into the TFT window: 48 x 17 window, 5461AS friction pocket, 4 x M2 pilots for a 0.96" OLED |
@@ -194,15 +194,15 @@ cockpit with a GT wing.
 
 | Metric | Limit | Previous | Now |
 | --- | --- | --- | --- |
-| C_d proxy, body (nose + canopy + pods), windward | ≤ 0.27 and < 0.273 | 0.253 (pre-Variant A 0.244) | **0.235** |
-| C_d proxy, nose + splitter, windward | ≤ 0.295 | 0.280 (pre-Variant A 0.280) | **0.287** |
-| C_d proxy, canopy 11 + 11b alone (info) | none | | 0.188 |
-| C_d proxy, body, every facet incl. hidden (info) | none | 0.273 | 0.356 |
+| C_d proxy, body (nose + canopy + pods), windward | ≤ 0.27 and < 0.273 | 0.253 (pre-Variant A 0.244) | **0.240** |
+| C_d proxy, nose + splitter, windward | ≤ 0.295 | 0.280 (pre-Variant A 0.280) | **0.293** |
+| C_d proxy, canopy 11 + 11b alone (info) | none | | 0.185 |
+| C_d proxy, body, every facet incl. hidden (info) | none | 0.273 | 0.370 |
 | Canopy roof max Z | ≤ 62 mm | 92 | **62.0** |
 | Overall height | ≤ 68 mm (DoD 70) | 122 | **62.0** |
-| Frontal area A_front (silhouette, 0.5 mm grid) | -30 % or better | 13108 mm² | **8515 mm² (-35.0 %)** |
+| Frontal area A_front (silhouette, 0.5 mm grid) | -30 % or better | 13108 mm² | **8810 mm² (-32.8 %)** |
 | Nose top at X 174 / tip | ≤ 16 / ≤ 20 mm | 15.5 | **14.5 / 16.5** |
-| Upper-hood slope / nose width ratio | ≤ 24° / ≤ 75 % | | **22.4° / 66 %** |
+| Upper-hood slope / nose width ratio | ≤ 24° / ≤ 75 % | | **22.6° / 66 %** |
 | Tunnel width inlet / throat / entry | throat narrowest | | **25.9 / 16.0 / 24.0 mm** |
 | Tunnel area inlet : throat | ≥ 1.40 | | **1.62** |
 | Diffuser exit : throat | ≥ 2.50 | | **2.98** |
@@ -210,7 +210,7 @@ cockpit with a GT wing.
 | Keel / skirt low point | ≥ 4 mm | | **4.0** |
 | Ground clearance 42T / 48T spur | ≥ 5.0 / 2.0 mm | 5.0 / 2.0 | **5.0 / 2.0** |
 | Kamm flap gap at 0° / 18° | ≥ 0.3 mm | | **0.70 / 0.58** |
-| Largest STL | ≤ 200 x 200 x 240 | 184 x 154 x 83 | **184 x 124 x 50.4** |
+| Largest STL | ≤ 200 x 200 x 240 | 184 x 154 x 83 | **184 x 124 x 52.8** |
 
 **Variant A checks** (same run, also in the DoD report):
 
@@ -219,9 +219,9 @@ cockpit with a GT wing.
 | 10 / 11 shut line at X 115, contour step | 0.30 mm / ≤ 0.30 mm | **0.30 mm / 0.00 mm** |
 | V-156-1C25 visible (17 view directions, none from below) | 0 vertices | **0** |
 | MG90S horn + tie rod visible (top + 8 three-quarter views) | 0 vertices | **0** |
-| ±20° steering sweep (knuckle, stub, arm, wheel + tyre) vs 10 / 11 / skirts / switch | ≥ 1.0 mm | **1.3 mm** (steering arm) |
-| HC-SR04 PCB / V-156 to the inner nose skin | ≥ 0.5 mm | **1.5 mm** |
-| HC-SR04 bezel vs skin step (sensor axis +20°) | ≤ 4.5 mm | **3.9 recessed / 3.5 proud** |
+| ±21° steering sweep (knuckle, stub, arm, wheel + tyre) vs 10 / 11 / skirts / switch | ≥ 1.0 mm | **1.2 mm** (steering arm) |
+| HC-SR04 PCB / V-156 to the inner nose skin | ≥ 0.5 mm | **2.3 mm** |
+| HC-SR04 bezel vs skin step (sensor axis +20°) | ≤ 4.5 mm | **3.3 recessed / 3.8 proud** |
 | Flex-lip roller pre-travel / strain at full push | ≤ 2.0 % | **0.6 mm / 0.84 %** |
 | Bay parts (horn, tie rod, PCBs, chassis) seen through the lens port, 7 views | 0 vertices | **0** (Ø15 bezel 9.0 mm deep, mouth 18.3 mm) |
 
@@ -299,15 +299,15 @@ channel. The bead lips keep it from walking off. A band also adds margin to the
 
 ## Hardware
 
-**M3 screws (30 in total, was 47):**
+**M3 screws (29 in total, was 47):**
 
 | Location | Screw | Qty |
 | --- | --- | --- |
 | 01a/01b chassis lap splice | M3 x 12 + nut | 6 |
 | 02 rear motor / axle bulkhead | M3 x 16 | 6 |
-| 06/07 kingpins | M3 x 25 | 2 |
-| 08 tie rod + MG90S horn pins | M3 x 12 | 3 |
-| 09 wheel retainers | M3 x 8 + washer | 4 |
+| 06/07 kingpins (top-down into 01a captive nuts) | M3 x 25 + nut | 2 |
+| 08 tie rod + steering arms | M3 x 12 | 2 |
+| 09 wheel retainers (+ printed Ø16 mm caps in 05a) | M3 x 10 + cap | 4 |
 | 10 splitter | M3 x 10 | 4 |
 | 13 diffuser outer flange | M3 x 12 | 2 |
 | 15 flap bracket (2 of them also clamp 13) | M3 x 16 | 3 |
