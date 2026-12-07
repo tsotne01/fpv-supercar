@@ -24,6 +24,11 @@ there, update this page and the renderer as well.*
 >    bumper switch and LEDs all share GND. In the schematic, every ground symbol is
 >    the same net.
 
+> [!TIP]
+> **Where each wire physically goes:** [§8 Physical Wire Routing & Printed Clips](#8-physical-wire-routing--printed-clips)
+> shows every bundle routed through the zip-tie arches, combs and snap C-clips printed into
+> `01a`, `01b` and `16` ([`images/wire_routing_diagram.png`](images/wire_routing_diagram.png)).
+
 ---
 
 ## 0. Audit Summary: Things That Commonly Trip Builders Up
@@ -301,3 +306,80 @@ If you build your own `3S` pack using three `18650 3.7 V (2900 mAh)` cells and a
    - Verify `+` / `−` polarity with a multimeter, then connect `+` to `XT60 +` (`P+`) and `−` to `XT60 −` (`P−`).
    - Unplug the **`XT60` FIRST** once charging current tapers below **`~0.10 A`**, **before** switching off AC power to the bench PSU (prevents back-drain into unpowered supply capacitors). Never charge unattended.
 6. **Launch Current Tip:** Generic `2900 mAh` 18650 cells sag on sudden startup spikes compared to high-C RC LiPo packs; start with the controller Speed Dial at **`60–80%`** so sudden launches do not trip the `HW-288` over-current shutoff.
+
+---
+
+## 8. Physical Wire Routing & Printed Clips
+
+![Physical wire-routing blueprint](images/wire_routing_diagram.png)
+
+*Regenerate with `python cad/render_wire_routing.py`. Clip geometry is read live from
+`cad/parts.py` (`wire_clip_specs()`), the clearances come from `generate_stl.py`
+(`wire_clip_checks()`), and the pins come from both `config.h` files. The script
+checks that every run passes **through** its clips, and that the drawing has
+0 text overlaps and 0 leader crossings.*
+
+The chassis and the controller floor now carry **14 printed wire clips**. Each one is a
+single solid that grows up from the deck or floor, with walls ≥ `1.2 mm`, so they print
+flat with the part and have no supports or floating islands. There are three types:
+
+* **Zip-tie arch:** an inverted U. The deck is the tunnel floor, and the strap
+  tunnel is `3.6 × 1.8 mm` (`3.2 × 1.8` on the SPI arch), sized for a 2.5–3 mm tie.
+  Lay the bundle on top, pass the tie through the tunnel and pull it tight.
+* **Comb:** n slots with 45° lead-ins and a small pinch. Press each wire down into
+  its own slot, and it stays separated.
+* **Snap C-clip:** a U-channel with `0.5 mm` lips. Press the loom in from above. To
+  release it, flex one lip with a fingernail.
+
+Coordinates are in the car frame (+X forward, +Y left, deck at `Z 12`) or the
+controller frame (floor at `Z 2.5`). The box is `X0..X1 · Y0..Y1 · top Z`.
+
+| Id | Part | Type | Box (mm) | What runs through it |
+| --- | --- | --- | --- | --- |
+| a1 | 01b | zip-tie arch | X −55.5..−48.9 · Y 9.8..16.2 · Z 15.4 | 14 AWG pack lead (XT60) from the 18650 rear corner |
+| a2 | 01b | zip-tie arch | X −55.5..−48.9 · Y 23.8..30.2 · Z 15.4 | same bus. It splits after a2 into the 16 AWG ESC pair and the 20 AWG UBEC pair |
+| b | 01b | 3-slot comb | X −68.3..−51.7 · Y 34..38 · Z 17.4 | 3 × 16 AWG motor phases, ESC rear (X −34.5) → RS2205. Slots 3.4 mm, pinch 2.8 mm |
+| c1 / c2 | 01b | snap C-clip | X −59.5..−54.5 and −71..−66 · Y −38.4..−30.6 · Z 17.6 | SG90 lead (D6) + brake LED (A1) → 15 bracket. 5 mm channel |
+| d1 | 01a | zip-tie arch | X 33.9..48.1 · Y −8.8..−3.2 · Z 15.4 | SPI (D13/D11/D10/D9 via 1k/2k, D12, D2) + 3.3 V + ESC signal crossover |
+| d2 | 01a | 4-slot comb | X 33.9..48.1 · Y 4.5..7.5 · Z 17.2 | the same SPI / 3.3 V wires, one per slot, into the Ra-02 −Y edge |
+| e1 | 01a | zip-tie arch | X 87.8..94.2 · Y 5.5..14.5 · Z 15.4 | nose loom: HC-SR04 D7/D8, V-156 bumper D4, A0 headlights |
+| e2 | 01a | snap C-clip | X 98.5..103.5 · Y 5.35..14.65 · Z 18.6 | nose loom, last hold before the 10 nose bay |
+| f1 | 16 | zip-tie arch | X 7.3..13.7 · Y 16..28 · Z 5.9 | controller Nano → Ra-02 SPI (D9–D13, D2) + 3.3 V |
+| f2 | 16 | snap C-clip | X −32.5..−27.5 · Y −11.9..−4.1 · Z 8.1 | KY-023 harness (A0/A1/D3, +5 V, GND) |
+| f3 | 16 | zip-tie arch | X 20.8..27.2 · Y −12.5..−3.5 · Z 5.9 | B1K speed pot (A2 wiper, 5 V, GND) |
+| f4 | 16 | zip-tie arch | X −38..−30 · Y 48.8..55.2 · Z 10 | USB-C power-bank lead strain relief, on the CTRL_USB notch axis (X −34) |
+| f5 | 16 | coax hook | X 31.8..36.2 · Y 45.5..48.5 · Z 10 | Ra-02 IPEX pigtail → SMA bulkhead (X 34). Gentle bend, no kinks |
+
+**Routing rules the clips enforce** (checked by `generate_stl.py` and `render_wire_routing.py`):
+
+1. **Motor phases stay ≥ 5 mm from the 48T spur.** Comb b is 13.7 mm from the 48T
+   spur, 9.2 mm from the spur well and 23.5 mm from the motor bell (3D). The outer
+   strand runs 6.2 mm from the spur well and 11.2 mm from the teeth. Every 01b clip
+   is ≥ 13.7 mm from any spinning part.
+2. **Keep the logic away from the high-voltage wiring and the antenna.** The 3.3 V
+   and SPI runs stay ≥ 46 mm from the HV bus and the phases (plan). No loom enters
+   the 433 MHz antenna zone (d1/d2 are 13.0 mm from it). The SPI enters the Ra-02
+   from −Y only, so the IPEX ends stay clean.
+3. **Cut the red BEC wire on the ESC lead.** The ESC lead runs signal → D3 and
+   black → GND through d1. The UBEC is the only 5 V source.
+4. **Nothing blocks the battery.** The XT60 arches are 1.2 mm from the 18650 rear
+   fence, and the battery lift-out check finds 0 obstructions. Floor runs have
+   0 points inside the 18650 / LiPo lift-out footprint. The ESC pair rides the ESC
+   top edge (Z 38, 9.45 mm under the hatch). The SG90 / A1 loom rides the UBEC top
+   edge (Z 28, 21 mm under the roof).
+5. **Keep clear of moving parts and fixings.** The nose clips are 11.9 mm from the
+   ±21° steering sweep, 12.9 mm from the tie rod and horn, 11.7 mm from the MG90S
+   and 11.8 mm from the nose wall. Other measured clearances:
+   * hatch clip beams 4.4 mm
+   * M3 holes 1.55 mm
+   * Ø5.5 standoffs 0.45 mm
+   * SPLITTER holes 14.8 mm
+   * PAD / bracket 5.4 mm
+   * Velcro slots 5.1 mm
+   * floor vents 1.6 mm
+   * cradles / ribs / saddle ≥ 1.2 mm
+6. **Controller floor cleats (Z 2.5..10)** keep 4.3 mm to the case wall, 8.0 mm to
+   the M3 bosses, 11.5 mm to the TFT header, 11.7 mm to the KY-023 and 27 mm to the
+   pot / toggle. Every controller run keeps ≥ 2.3 mm to the inner case wall.
+   Stage 2 TFT wiring (14-pin SPI header at X 46) runs at lid level, Z 20–27, above
+   the cleats.

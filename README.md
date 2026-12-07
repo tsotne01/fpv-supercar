@@ -16,11 +16,12 @@ An open-source, **1:12 PLA-printable brushless RC supercar** and ergonomic handh
   - Boxed Ackermann front steering (`±20°` full-lock sweep keeping `1.2 mm` clearance on `±21°` sweep) and a matte-shrouded windshield `24-pin FPC` FPV camera port (`444 mm` forward road sightline).
 - **Tool-Free Trackside Service:**
   - Canopy hatch (`11`), Kamm-tail cover (`11b`), and Venturi side skirts (`12`) use **zero screws** (`29 × M3` fasteners total across the entire structural chassis, down from `47`).
+  - **14 printed wire clips** (zip-tie arches, combs and snap C-clips) on `01a`, `01b` and `16` route the harness: motor phases ≥ `13.7 mm` from the 48T spur, nose loom `11.9 mm` clear of the steering sweep, `0` battery lift-out blockers. See the [wire-routing blueprint](docs/images/wire_routing_diagram.png).
 - **433 MHz LoRa (`Ra-02` / SX1278) Telemetry Link & Multi-Display Controller:**
   - Bidirectional `433.92 MHz` control + live telemetry (speed limit %, obstacle distance, active flap state, battery/failsafe status, RSSI/SNR) with CRC-verified protocol packets and automatic `450 ms` neutral-throttle failsafe.
   - Supports **Arduino Nano (`ATmega328P`)** and **USB-C `LGT8F328P` clones** (16 MHz guarded car build), plus 6 selectable controller display modes (`0.96" OLED`, `1.8" ST7735 TFT`, `5461AS` 7-seg 3-digit direct or 4-digit via `74HC595`, Serial, or Headless).
 - **Elegoo Neptune 4 Ready Out of the Box:**
-  - All 23 STLs (26 printed instances) pack cleanly onto **8 pre-tuned Elegoo Neptune 4 (`225 × 225 mm`) plates**: **`829.67 g PLA`** total (**Car:** `682.57 g` / `37h 53m`, **Controller:** `147.10 g` / `3h 54m`).
+  - All 23 STLs (26 printed instances) pack cleanly onto **8 pre-tuned Elegoo Neptune 4 (`225 × 225 mm`) plates**: **`831.94 g PLA`** total (**Car:** `683.96 g` / `38h 02m`, **Controller:** `147.98 g` / `3h 59m`).
 
 ---
 
@@ -39,6 +40,7 @@ An open-source, **1:12 PLA-printable brushless RC supercar** and ergonomic handh
 ![Full Wiring Schematic](docs/images/wiring_diagram.png)
 ![3S 18650 + HW-288 BMS & Charging Schematic](docs/images/battery_bms_wiring_diagram.png)
 ![Internal Packaging & Clearance Blueprint](docs/images/internal_layout_dimensions.png)
+![Physical Wire-Routing Blueprint & Printed Clips](docs/images/wire_routing_diagram.png)
 
 </details>
 
@@ -89,6 +91,7 @@ fpv-supercar/
 │   ├── parts.py                  # Parametric dimensions & Variant A lofted builders
 │   ├── generate_stl.py           # STL generator + aero/packaging/snap/steering verifier
 │   ├── render_previews.py        # Smooth Gouraud CAD renderer (incl. 16:9 & 9:16 social)
+│   ├── render_wire_routing.py    # Harness routing blueprint through the printed wire clips
 │   ├── pack_plates.py            # Elegoo Neptune 4 shelf packer + OrcaSlicer CLI wrapper
 │   ├── profiles/                 # Resolved Neptune 4 PLA + 4 per-group OrcaSlicer profiles
 │   ├── stl/                      # 23 watertight binary STL parts
@@ -112,7 +115,7 @@ fpv-supercar/
 
 - [**Assembly & Print Tutorial (`docs/assembly-tutorial.md`)**](docs/assembly-tutorial.md) — Step-by-step build, 8-plate Neptune 4 schedule, tire mod, calibration, and Stage 2 upgrade.
 - [**Bill of Materials (`docs/bom.md`)**](docs/bom.md) — Electronics, batteries, M3 fasteners, and optional upgrades.
-- [**Wiring Guide (`docs/wiring.md`)**](docs/wiring.md) — Power isolation, `Ra-02` voltage dividers, pin maps, and internal RF antenna tips.
+- [**Wiring Guide (`docs/wiring.md`)**](docs/wiring.md) — Power isolation, `Ra-02` voltage dividers, pin maps, internal RF antenna tips, and the [physical wire-routing blueprint](docs/images/wire_routing_diagram.png) through the 14 printed clips.
 - [**CAD & Engineering Notes (`cad/README.md`)**](cad/README.md) — Variant A aerodynamics, DoD scorecard, snap-fit strain analysis, and gear geometry.
 - [**Firmware Guide (`firmware/README.md`)**](firmware/README.md) — Arduino Nano / LGT8F328P setup, `LoRa` packet sync, and bench checks.
 

@@ -29,6 +29,13 @@ Then it runs the engineering checks (all hard failures):
     (pocket fit, M3 grid, flexed clip beams, case wall, bosses, USB-C run, TFT
     header), 18650 saddle fit, Velcro slots, lap joint, ESC / UBEC U-cradles
     (channel, pack, rail, clip beams, floor vents, lead ends), printability
+  * built-in wire management (``wire_clip_checks``, part of retention): the
+    zip-tie arches, cable combs and snap C-clips on 01a / 01b / 16 vs the
+    cradles, saddle, ribs, M3 / PAD / SPLITTER holes, Velcro slots, vents, the
+    02 mount, the spinning 42T / 48T spur, pinion and motor bells (3D), the
+    +/-21 deg steering sweep, tie rod + horn, flexed hatch beams, battery
+    lift-out, roof, ESP32-CAM deck, case wall, M3 bosses, TFT header, KY-023
+    and pot; walls >= 1.2 mm, strap tunnels >= 3.2 mm, 0 islands
 
 The script exits non-zero if any check fails.
 """
@@ -827,9 +834,297 @@ def retention_checks():
     floating = _floating(allb, (P.CH_TOP,)) + _floating(cb, (P.CTRL_FLOOR,))
     rows.append(("Retention walls / ledges printable on the bed", "%d boxes, min %.1f mm (walls %.1f), %d floating" % (
         len(allb) + len(cb), t_min, t_walls, floating), ">=1.2, 0 floating", t_min >= 1.2 - 1e-6 and floating == 0))
+    wrows, winfo = wire_clip_checks()
+    rows += wrows
     fails = [r[0].strip() for r in rows if r[3] is False]
-    info = {"beam": beam, "m3": m3, "velcro": velcro, "fits": fits, "strain": strain, "cam": cam, "run": run}
+    info = {"beam": beam, "m3": m3, "velcro": velcro, "fits": fits, "strain": strain, "cam": cam, "run": run, "wire": winfo}
     return rows, fails, info
+
+
+# --------------------------------------------------------------------------
+# Built-in wire clips / zip-tie arches / combs (01a, 01b, 16)
+# --------------------------------------------------------------------------
+def _box_gap3(a, b):
+    """3D gap between boxes (x0, y0, z0, x1, y1, z1); negative = overlap depth."""
+    d = [max(b[k] - a[k + 3], a[k] - b[k + 3]) for k in range(3)]
+    if all(v < 0 for v in d):
+        return max(d)
+    return math.sqrt(sum(max(v, 0.0) ** 2 for v in d))
+
+
+def _box_samples(b, step=0.5):
+    """Points on the six faces of box b (every face corner included)."""
+    def axis(lo, hi):
+        n = max(1, int(math.ceil((hi - lo) / step)))
+        return [lo + (hi - lo) * k / n for k in range(n + 1)]
+    xs, ys, zs = axis(b[0], b[3]), axis(b[1], b[4]), axis(b[2], b[5])
+    pts = set()
+    for x in xs:
+        for y in ys:
+            pts.update(((x, y, b[2]), (x, y, b[5])))
+        for z in zs:
+            pts.update(((x, b[1], z), (x, b[4], z)))
+    for y in ys:
+        for z in zs:
+            pts.update(((b[0], y, z), (b[3], y, z)))
+    return list(pts)
+
+
+def rotating_envelopes():
+    """(name, (axis x, axis z), radius, y0, y1) of every spinning drivetrain part next to the 01b deck:
+    spur teeth + hub (42T / 48T), pinion teeth + collar over the 28..31 mm slot, A2212 / RS2205 bells, axle."""
+    ax, az = P.REAR_AXLE_X, P.AXLE_Z
+    y0 = P.SPUR_Y0
+    out = []
+    for n in (P.SPUR_TEETH, P.SPUR_TEETH_HT):
+        out.append(("%dT spur" % n, (ax, az), P.MODULE * (n + 2) / 2.0, y0, y0 + P.GEAR_WIDTH))
+    out.append(("spur hub", (ax, az), 13.5 / 2.0, y0 + P.GEAR_WIDTH, y0 + P.GEAR_WIDTH + 14.8))
+    out.append(("rear axle", (ax, az), P.AXLE_HEX_AF / math.sqrt(3.0), -85.5, 85.5))
+    rp = P.MODULE * (P.PINION_TEETH + 2) / 2.0
+    for cd in (P.CENTER_DIST, P.CENTER_DIST_HT):
+        mc = P.motor_center(cd)
+        out.append(("pinion", mc, rp, y0, y0 + P.GEAR_WIDTH + 6.0))
+    a, r = P.motor_center(P.CENTER_DIST), P.RS2205_OD / 2.0
+    out += [("A2212 bell", a, 14.0, -9.5, 12.0), ("A2212 stator", a, 13.0, -13.0, -9.5), ("A2212 shaft", a, 1.6, 12.0, 32.0)]
+    b = P.motor_center(P.CENTER_DIST_HT)
+    y = P.MOTOR_PLATE_Y[1]
+    out += [("RS2205 bell", b, r, y + 3.0, y + P.RS2205_BODY_H), ("RS2205 base", b, r - 0.5, y, y + 3.0),
+            ("RS2205 shaft", b, P.RS2205_BORE / 2.0, y + P.RS2205_BODY_H, P.rs2205_shaft_tip_y())]
+    return out
+
+
+def _spin_gap(box3, envs):
+    best = (99.0, "")
+    for x, y, z in _box_samples(box3):
+        for name, (cx, cz), r, y0, y1 in envs:
+            dd = _sd_cyl_y(x - cx, y, z, cz, r, y0, y1)
+            if dd < best[0]:
+                best = (dd, name)
+    return best
+
+
+def _steer_plan_gap(rect, lock=21.0, step=1.5):
+    """Plan (Z ignored = conservative) gap from rect to the steered knuckle body, steering arm, stub axle and
+    wheel + tyre over +/-lock deg, both sides (same shapes as steering_sweep_clearance)."""
+    arm_end = (-P.STEER_ARM, -P.STEER_ARM * math.tan(math.radians(P.ACKERMANN_DEG)))
+    R = P.WHEEL_OD / 2.0 + 1.6
+    w0 = P.TRACK_HALF - P.WHEEL_W / 2.0 - P.KINGPIN_Y
+    w1 = P.TRACK_HALF + P.WHEEL_W / 2.0 - P.KINGPIN_Y
+    pts = [(p[0], p[1]) for p in _box_samples((rect[0], rect[1], 0.0, rect[2], rect[3], 0.0))]
+    best = 99.0
+    for k in range(int(round(2 * lock / step)) + 1):
+        a = math.radians(-lock + k * step)
+        ca, sa = math.cos(a), math.sin(a)
+        for x, y in pts:
+            s = 1.0 if y > 0 else -1.0
+            dx, dy = x - P.FRONT_AXLE_X, s * y - P.KINGPIN_Y
+            lx, ly = ca * dx + sa * dy, -sa * dx + ca * dy
+            qx, qy = abs(lx) - R, max(w0 - ly, ly - w1)
+            wheel = math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0)
+            qx, qy = abs(lx) - 5.0, max(5.0 - ly, ly - 47.35)
+            stub = math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0)
+            best = min(best, P._sd_rrect(lx, ly, (0.0, 0.0), (6.0, 6.0), 2.5),
+                       P._sd_capsule(lx, ly, (-8.0, 0.0), arm_end, 5.0), wheel, stub)
+    return best
+
+
+def _profile_simple(pts):
+    n = len(pts)
+    for i in range(n):
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue
+            if mk._segments_cross(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]):
+                return False
+    return True
+
+
+def _clip_wall(sp):
+    """Thinnest printed section of a clip (legs / roof, teeth / base, walls / base)."""
+    if sp["kind"] == "arch":
+        return min(sp["leg"], sp["roof"])
+    if sp["kind"] == "comb":
+        return min(sp["tooth"], sp["foot"])
+    return min(sp["tw"], sp["foot"])
+
+
+def wire_clip_checks():
+    """Every built-in wire clip vs cradles, holes, moving / flexing parts, battery lift-out and printability."""
+    rows = []
+    specs = P.wire_clip_specs()
+    bx = {sp["name"]: P.wire_clip_box(sp) for sp in specs}
+    by_part = {p: [sp for sp in specs if sp["part"] == p] for p in ("01a", "01b", "16")}
+
+    def rect(name):
+        return _plan(bx[name])
+
+    def holes_gap(names, circles):
+        return min(_rect_circle_gap(rect(n), c, r) for n in names for c, r in circles)
+
+    car = [sp["name"] for sp in by_part["01a"] + by_part["01b"]]
+    ctrl = [sp["name"] for sp in by_part["16"]]
+    # ---- fixed printed features + holes on the decks ----------------------------------------------
+    cradle_fp = {w: _plan(sum(mk.bbox(P.pcb_cradle(P.pcb_cradle_spec(w))), ())) for w in
+                 ("car_nano", "car_ra02", "ctrl_nano", "ctrl_ra02")}
+    printed = {"01a": [_plan(b) for _n, part, b in P.retention_boxes("01a")] + [cradle_fp["car_nano"], cradle_fp["car_ra02"]],
+               "01b": [_plan(b) for _n, part, b in P.retention_boxes("01b")],
+               "16": [cradle_fp["ctrl_nano"], cradle_fp["ctrl_ra02"]]}
+    bxs, bys = P.SERVO_SHAFT[0], P.SERVO_SHAFT[1] - P.SERVO_SHAFT_OFFSET
+    for ey in (bys - P.SERVO_EAR_PITCH / 2, bys + P.SERVO_EAR_PITCH / 2):
+        printed["01a"].append((bxs - 3.0, ey - 2.1, bxs + 3.0, ey + 2.1))                 # MG90S ear posts
+    sw = sum(mk.bbox(P.switch_pad()), ())
+    printed["01a"].append(_plan(sw))
+    for s in (-1, 1):                                                                       # canopy / pod rails
+        ya, yb = sorted((s * P.RAIL_Y0, s * P.RAIL_Y1))
+        printed["01a"].append((P.RAIL_FRONT_X[0], ya, P.RAIL_FRONT_X[1], yb))
+        printed["01b"].append((P.RAIL_REAR_X[0], ya, P.RAIL_REAR_X[1], yb))
+    g_print = min(_rect_gap(rect(sp["name"]), r) for p in ("01a", "01b", "16") for sp in by_part[p] for r in printed[p])
+    others = [(a["name"], b["name"]) for i, a in enumerate(specs) for b in specs[i + 1:] if a["part"] == b["part"]]
+    g_self = min(_rect_gap(rect(a), rect(b)) for a, b in others)
+    # cradles / Velcro / M3 / PAD / SPLITTER / bracket / diffuser / kingpin holes and deck slots
+    m3 = [(c, P.M3 / 2.0) for c in P.M3_GRID]
+    nano_m2 = [((P.NANO_C[0] + sx * P.NANO_PITCH[0] / 2, P.NANO_C[1] + sy * P.NANO_PITCH[1] / 2), P.M2_PILOT / 2.0)
+               for sx in (-1, 1) for sy in (-1, 1)]
+    kp = [((P.FRONT_AXLE_X, s * P.KINGPIN_Y), 5.75 / math.sqrt(3.0)) for s in (-1, 1)]
+    spl = [(c, P.M3 / 2.0) for c in P.SPLITTER_HOLES]
+    pads = [(c, P.M3 / 2.0) for c in P.PAD_HOLES + P.BRACKET_HOLES + P.DIFFUSER_OUTER_HOLES]
+    a_names = [sp["name"] for sp in by_part["01a"]]
+    b_names = [sp["name"] for sp in by_part["01b"]]
+    g_m3 = holes_gap(a_names, m3)
+    g_stand = holes_gap(a_names, [(c, 2.75) for c, _r in m3])           # a dia 5.5 standoff / screw head still fits
+    g_small = holes_gap(a_names, nano_m2 + kp)
+    g_spl = holes_gap(a_names, spl)
+    g_pad = holes_gap(b_names, pads)
+    vw, vh = P.VELCRO_SLOT
+    slots = [(x - vw / 2, y - vh / 2, x + vw / 2, y + vh / 2) for x, y in P.VELCRO_SLOTS]
+    g_velcro = min(_rect_gap(rect(n), s) for n in b_names for s in slots)
+    vents = [(x0 - r, yc - r, x1 + r, yc + r) for x0, x1, yc, r in P.esc_vent_slots()] + \
+        [(-71.0 - 1.25, yc - 1.25, -53.0 + 1.25, yc + 1.25) for yc in (-8.0, -3.0, 2.0, 7.0)]
+    g_vent = min(_rect_gap(rect(n), v) for n in b_names for v in vents)
+    g_gear_slot = min(_rect_gap(rect(n), (P.GEAR_SLOT[0], P.GEAR_SLOT[1], P.GEAR_SLOT[2], P.GEAR_SLOT[3])) for n in b_names)
+    # 02 mount footprint on 01b: motor foot, upright pads, motor plate, gussets
+    ax = P.REAR_AXLE_X
+    mount = [(ax + 18 - 30, -28.0, ax + 18 + 30, -13.0), (ax - 27, -45.0, ax + 27, -32.0), (ax - 27, 32.0, ax + 27, 45.0),
+             (ax - 12, P.MOTOR_PLATE_Y[0], ax + 48, P.MOTOR_PLATE_Y[1])] + \
+        [(gx - 2.0, -28.0, gx + 2.0, P.MOTOR_PLATE_Y[0] + 0.5) for gx, _h in P.GUSSETS]
+    g_mount = min(_rect_gap(rect(n), m) for n in b_names for m in mount)
+    fb = mk.bbox([t for t in P.flap_bracket() if max(p[2] for p in t) < P.CH_TOP + 2.5])
+    g_bracket = min(_rect_gap(rect(n), (fb[0][0], fb[0][1], fb[1][0], fb[1][1])) for n in b_names)
+    # ---- moving / flexing parts -------------------------------------------------------------------
+    envs = rotating_envelopes()
+    spin = {n: _spin_gap(bx[n], envs) for n in b_names}
+    spur48 = [e for e in envs if e[0] in ("%dT spur" % P.SPUR_TEETH_HT,)]
+    spur_g = min(_spin_gap(bx[n], spur48)[0] for n in b_names)
+    comb = "Motor phase comb"
+    bells = [e for e in envs if "bell" in e[0] or "base" in e[0] or "stator" in e[0]]
+    comb_spur, comb_bell = _spin_gap(bx[comb], spur48)[0], _spin_gap(bx[comb], bells)[0]
+    comb_slot = _rect_gap(rect(comb), (P.GEAR_SLOT[0], P.GEAR_SLOT[1], P.GEAR_SLOT[2], P.GEAR_SLOT[3]))
+    worst_spin = min(spin.values())
+    xt = ("XT60 bus arch A", "XT60 bus arch B")
+    fence = [_plan(b) for nm, _p, b in P.retention_boxes("01b") if nm == "rear fence"][0]
+    g_fence = min(_rect_gap(rect(n), fence) for n in xt)
+    g_xvent = min(_rect_gap(rect(n), v) for n in xt for v in vents)
+    g_xmount = min(_rect_gap(rect(n), m) for n in xt for m in mount)
+    beam = min(_beam_gap(rect(n)) for n in car)
+    steer = min(_steer_plan_gap(rect(n)) for n in a_names)
+    tr = sum(mk.bbox(P.tie_rod()), ())
+    tr = (tr[0] - 2.0, tr[1] - 6.0, tr[2], tr[3] + 2.0, tr[4] + 6.0, tr[5])               # +/-20 deg horn throw
+    sr = 22.5                                                                               # horn tip radius about the shaft
+    horn = (P.SERVO_SHAFT[0] - sr, P.SERVO_SHAFT[1] - sr, 30.5, P.SERVO_SHAFT[0] + sr, P.SERVO_SHAFT[1] + sr, 37.9)
+    g_link = min(min(_box_gap3(bx[n], tr), _box_gap3(bx[n], horn)) for n in a_names)
+    servo = (bxs - P.SERVO_BODY[0] / 2, bys - P.SERVO_BODY[1] / 2, bxs + P.SERVO_BODY[0] / 2, bys + P.SERVO_BODY[1] / 2)
+    g_servo = min(_rect_gap(rect(n), servo) for n in a_names)
+    # ---- battery lift-out, covers above ----------------------------------------------------------
+    g_lift = min(_rect_gap(rect(n), f) for n in car for f in lift_out_footprints())
+    nose_x0 = P.NOSE_X0
+    g_nose = min(nose_x0 - bx[n][3] for n in a_names)
+    spi = ("SPI crossover arch", "SPI crossover comb")
+    cam = P.CAM_BOARD[2] - max(bx[n][5] for n in spi)
+    ra = mk.bbox(P.ra02_breakout(P.RA02_C, P.CH_TOP + 6.0, along_x=True))
+    ant = (ra[0][0], ra[0][1], P.RAIL_FRONT_X[1], P.RAIL_Y0)                                # 433 MHz keep-out above Ra-02
+    g_ant = min(_rect_gap(rect(n), ant) for n in spi)
+
+    def roof(n):
+        b = bx[n]
+        pts = [(b[0] + (b[3] - b[0]) * i / 4.0, b[1] + (b[4] - b[1]) * j / 4.0) for i in range(5) for j in range(5)]
+        return min(P.canopy_inner_z(x, y) for x, y in pts) - b[5]
+    g_roof = min(roof(n) for n in car)
+    # ---- controller --------------------------------------------------------------------------------
+    def wall(n):
+        r = rect(n)
+        pts = [(p[0], p[1]) for p in _box_samples((r[0], r[1], 0.0, r[2], r[3], 0.0), 1.0)]
+        return -max(P.ctrl_sdf(x, y) for x, y in pts) - P.CTRL_WALL
+    g_wall = min(wall(n) for n in ctrl)
+    g_boss = holes_gap(ctrl, [(b, 4.0) for b in P.CTRL_BOSS])
+    cx, cy = P.TFT_C
+    hdr = (P.TFT_HEADER_X - 1.27, cy - 17.8, P.TFT_HEADER_X + 1.27, cy + 17.8)              # 14-pin row, pins hang down
+    g_hdr = min(_rect_gap(rect(n), hdr) for n in ctrl)
+    sx, sy = P.CTRL_STICK
+    stick = (sx - P.CTRL_STICK_PCB[0] / 2, sy - P.CTRL_STICK_PCB[1] / 2, sx + P.CTRL_STICK_PCB[0] / 2 + 3.0, sy + P.CTRL_STICK_PCB[1] / 2)
+    g_stick = min(_rect_gap(rect(n), stick) for n in ctrl)                                  # KY-023 PCB + its +X pins
+    g_pot = holes_gap(ctrl, [(P.CTRL_POT, 8.0), ((P.CTRL_TOGGLE[0], P.CTRL_TOGGLE[1]), 4.2)])
+    z_ctrl = max(bx[n][5] for n in ctrl)
+    usb = bx["Ctrl USB-C strain relief"]
+    ux, uw, uz = P.CTRL_USB
+    usb_axis = abs((usb[0] + usb[3]) / 2.0 - ux)
+    hook = bx["Ctrl IPEX hook"]
+    sma_axis = abs((hook[0] + hook[3]) / 2.0 - P.CTRL_SMA[0])
+    g_ipex = hook[1] - cradle_fp["ctrl_ra02"][3]
+    # ---- printability ------------------------------------------------------------------------------
+    t_min = min(_clip_wall(sp) for sp in specs)
+    strap = min(sp["slot"][0] for sp in specs if sp["kind"] == "arch")
+    strap_h = min(sp["slot"][1] for sp in specs if sp["kind"] == "arch")
+    floating, open_e = 0, 0
+    for sp in specs:
+        pts, _plane, _w0, _w1 = P.wire_clip_profile(sp)
+        on_bed = [p for p in pts if abs(p[1]) < 1e-9]
+        m = P.wire_clip(sp)
+        r = mk.mesh_report(m)
+        open_e += r["open_edges"] + r["degenerate"]
+        if len(on_bed) < 2 or not _profile_simple(pts) or abs(r["min"][2] - sp["base"]) > 1e-6 or min(p[1] for p in pts) < -1e-9:
+            floating += 1
+    n = {p: len(v) for p, v in by_part.items()}
+    rows += [
+        ("Wire clips built in: 01a / 01b / 16", "%d / %d / %d (%d arches, %d combs, %d C-clips)" % (
+            n["01a"], n["01b"], n["16"], sum(sp["kind"] == "arch" for sp in specs), sum(sp["kind"] == "comb" for sp in specs),
+            sum(sp["kind"] == "cclip" for sp in specs)), "-", None),
+        ("Clips vs cradles / saddle / ribs / posts / rails", "%.1f mm (clip-to-clip %.1f)" % (g_print, g_self), ">= 1.0",
+         g_print >= 1.0 and g_self >= 1.0),
+        ("Clips vs M3 grid / dia 5.5 standoff / M2+kingpin", "%.2f / %.2f / %.1f mm" % (g_m3, g_stand, g_small), ">=1.0/>=0.4/>=1.0",
+         g_m3 >= 1.0 and g_stand >= 0.4 and g_small >= 1.0),
+        ("Clips vs SPLITTER / PAD+bracket+diffuser holes", "%.1f / %.1f mm" % (g_spl, g_pad), ">= 1.0", g_spl >= 1.0 and g_pad >= 1.0),
+        ("Clips vs Velcro slots / ESC+motor vents / spur well", "%.1f / %.1f / %.1f mm" % (g_velcro, g_vent, g_gear_slot),
+         ">=1.0/>=1.0/>=4.0", g_velcro >= 1.0 and g_vent >= 1.0 and g_gear_slot >= 4.0),
+        ("01b clips vs 02 foot/pads/plate/gussets / 15", "%.1f / %.1f mm" % (g_mount, g_bracket), ">= 1.0",
+         g_mount >= 1.0 and g_bracket >= 1.0),
+        ("XT60 arches: 18650 fence / motor vents / 02 foot", "%.1f / %.1f / %.1f mm" % (g_fence, g_xvent, g_xmount),
+         ">= 1.0 each", g_fence >= 1.0 and g_xvent >= 1.0 and g_xmount >= 1.0),
+        ("01b clips vs 48T spur / any spinning part (3D)", "%.1f / %.1f mm (%s)" % (spur_g, worst_spin[0], worst_spin[1]),
+         ">= 4.0 / >= 1.0", spur_g >= 4.0 and worst_spin[0] >= 1.0),
+        ("Phase comb: 48T spur / spur well / motor bell", "%.1f / %.1f / %.1f mm" % (comb_spur, comb_slot, comb_bell),
+         ">= 5.0 each", comb_spur >= 5.0 and comb_slot >= 5.0 and comb_bell >= 5.0),
+        ("01a clips: steering sweep / tie rod+horn / MG90S", "%.1f (plan, +/-21 deg) / %.1f / %.1f mm" % (steer, g_link, g_servo),
+         ">=1.5/>=1.0/>=1.0", steer >= 1.5 and g_link >= 1.0 and g_servo >= 1.0),
+        ("01a clips: nose wall / ESP32-CAM deck / 433 MHz zone", "%.1f / %.1f / %.1f mm" % (g_nose, cam, g_ant), ">=1.0/>=5.0/>=1.0",
+         g_nose >= 1.0 and cam >= 5.0 and g_ant >= 1.0),
+        ("Car clips: flexed hatch beams / lift-out / roof", "%.1f / %.1f / %.1f mm" % (beam, g_lift, g_roof), ">=1.0/>=1.0/>=10",
+         beam >= 1.0 and g_lift >= 1.0 and g_roof >= 10.0),
+        ("16 cleats: case wall / M3 boss / TFT header", "%.1f / %.1f / %.1f mm" % (g_wall, g_boss, g_hdr), ">=1.0/>=2.0/>=2.0",
+         g_wall >= 1.0 and g_boss >= 2.0 and g_hdr >= 2.0),
+        ("16 cleats: KY-023+pins / pot+toggle / top Z", "%.1f / %.1f mm / Z %.1f" % (g_stick, g_pot, z_ctrl), ">=2.0/>=2.0/<=10",
+         g_stick >= 2.0 and g_pot >= 2.0 and z_ctrl <= 10.0 + 1e-6),
+        ("16 USB-C relief / IPEX hook on axis, hook-Ra-02", "%.1f / %.1f mm off, %.1f mm" % (usb_axis, sma_axis, g_ipex), "<=1.0, >=2.0",
+         usb_axis <= 1.0 and sma_axis <= 1.0 and g_ipex >= 2.0),
+        ("Clip walls / strap tunnel / islands / open edges", "min %.1f mm / %.1f x %.1f mm / %d / %d" % (t_min, strap, strap_h, floating, open_e),
+         ">=1.2/>=3.2x1.5/0/0", t_min >= P.CLIP_MIN_T - 1e-6 and strap >= 3.2 and strap_h >= 1.5 and floating == 0 and open_e == 0),
+    ]
+    info = {"boxes": bx, "spur48": spur_g, "spin": worst_spin, "comb": (comb_spur, comb_slot, comb_bell), "steer": steer,
+            "link": g_link, "m3": (g_m3, g_stand), "vent": g_vent, "mount": g_mount, "lift": g_lift, "beam": beam,
+            "wall": g_wall, "hdr": g_hdr, "boss": g_boss, "cam": cam, "roof": g_roof, "fence": g_fence, "t_min": t_min,
+            "spl": g_spl, "pad": g_pad, "slot": g_gear_slot, "servo": g_servo, "nose": g_nose, "ant": g_ant,
+            "stick": g_stick, "pot": g_pot, "ipex": g_ipex, "xvent": g_xvent, "xmount": g_xmount, "print": g_print,
+            "self": g_self, "velcro": g_velcro, "bracket": g_bracket, "small": g_small, "zctrl": z_ctrl}
+    return rows, info
 
 
 # --------------------------------------------------------------------------

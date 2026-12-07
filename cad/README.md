@@ -7,6 +7,7 @@ third-party geometry library:
 ```bash
 python cad/generate_stl.py      # ~25 s -> cad/stl/*.stl  (+ verification, layout, aero, packaging, snap-fit, Variant A, retention checks)
 python cad/render_previews.py   # ~1 min -> docs/images/*.png incl. the DoD report and the social renders  (needs Pillow only)
+python cad/render_wire_routing.py  # -> docs/images/wire_routing_diagram.png (harness routed through the printed clips)
 ```
 
 | File | Role |
@@ -15,6 +16,7 @@ python cad/render_previews.py   # ~1 min -> docs/images/*.png incl. the DoD repo
 | `parts.py` | Every dimension and part builder, the assembly layout (car frame: +X forward, +Y left, Z up, ground at Z = 0), and render-only hardware stand-ins |
 | `generate_stl.py` | Builds each part in print orientation, places it on the bed corner, writes the STL, reads it back from disk and verifies it, then runs the gear/layout, controller, aero / ground-effect, packaging, modularity and measured-hardware retention checks |
 | `reference/previous_silhouettes.json` | Run-length-encoded front and side silhouettes (0.5 mm grid) of the previous tall-cockpit + GT-wing revision, used only for the comparison in the DoD report |
+| `render_wire_routing.py` | Pillow-only physical wiring blueprint at 2400 × 1760, rendered at 2x and downsampled. Panel 1 is the car harness, top-down, over the live 01a / 01b meshes. Panel 2 is the controller harness on 16. Panel 3 is a pinout / wire-gauge / clip matrix parsed from both `config.h` files. It checks that every run passes through its clips, the spur / steering / antenna / lift-out / case-wall gaps, and that there are 0 text overlaps and 0 leader crossings |
 | `render_previews.py` | Pillow-only software renderer: per-vertex normals averaged across edges flatter than 38° (crisp creases stay crisp), subdivided Gouraud/Phong-style shading, studio key / fill / rim lights with Blinn-Phong highlights and a Fresnel softbox reflection, soft contact shadows, mirrored floor reflection, 2x supersampling. Every image is rendered from the real CAD geometry, no AI imagery |
 
 ![Assembled supercar](../docs/images/supercar_assembled_iso.png)
@@ -146,6 +148,58 @@ there are no floating islands. 01a, 01b and 16 still print flat.
 * **Not mounted yet:** the 3.3 V LDO (its PCB has not been measured) and the
   8.5 mm FPC camera cradle in 11, which stays unchanged while the camera
   choice is open.
+
+## Built-in wire management (printed clips)
+
+![Wire routing blueprint](../docs/images/wire_routing_diagram.png)
+
+`parts.py` defines 14 wire clips in `wire_clip_specs()`. `chassis_front()`,
+`chassis_rear()` and `controller_bottom()` append them with `wire_clips(part)`.
+Each clip is one simple polygon extruded straight up from the deck (car, `Z 12`)
+or the floor (controller, `Z 2.5`). That makes every clip a single manifold shell
+fused to its part, with walls ≥ 1.2 mm (`CLIP_MIN_T`) and no overhangs, so 01a,
+01b and 16 still print flat with 0 islands. There are three builders:
+
+* `_arch`: zip-tie arch with a `3.6 × 1.8` strap tunnel, 1.4 mm legs and a 1.6 mm roof.
+* `_comb`: n slots, 1.6 mm teeth, 45° lead-in pinches.
+* `_cclip`: snap U-channel with 0.5 mm lead-in lips.
+
+| Clip | Part | Box X · Y · top Z (mm) | Bundle |
+| --- | --- | --- | --- |
+| a1 / a2 XT60 bus arches | 01b | −55.5..−48.9 · 9.8..16.2 / 23.8..30.2 · 15.4 | 14 AWG pack lead → ESC + UBEC split |
+| b motor phase comb (3 × 3.4 slots) | 01b | −68.3..−51.7 · 34..38 · 17.4 | 3 × 16 AWG phases, ESC rear → RS2205 |
+| c1 / c2 servo + brake C-clips | 01b | −59.5..−54.5 & −71..−66 · −38.4..−30.6 · 17.6 | SG90 D6 + brake LED A1 → 15 bracket |
+| d1 SPI crossover arch | 01a | 33.9..48.1 · −8.8..−3.2 · 15.4 | SPI + 1k/2k, 3.3 V, ESC signal |
+| d2 SPI crossover comb (4 × 1.8 slots) | 01a | 33.9..48.1 · 4.5..7.5 · 17.2 | one SPI / 3.3 V wire per slot into the Ra-02 |
+| e1 nose loom arch | 01a | 87.8..94.2 · 5.5..14.5 · 15.4 | HC-SR04 D7/D8, V-156 D4, A0 headlights |
+| e2 nose loom C-clip | 01a | 98.5..103.5 · 5.35..14.65 · 18.6 | same loom → 10 nose bay |
+| f1 ctrl SPI arch | 16 | 7.3..13.7 · 16..28 · 5.9 | Nano ↔ Ra-02 SPI + 3.3 V |
+| f2 ctrl front C-clip | 16 | −32.5..−27.5 · −11.9..−4.1 · 8.1 | KY-023 harness |
+| f3 ctrl front arch | 16 | 20.8..27.2 · −12.5..−3.5 · 5.9 | B1K pot + 5 V |
+| f4 USB-C strain relief | 16 | −38..−30 · 48.8..55.2 · 10 | power-bank lead, on the CTRL_USB axis (offset 0.0) |
+| f5 IPEX hook | 16 | 31.8..36.2 · 45.5..48.5 · 10 | IPEX pigtail → SMA (axis offset 0.0, 3.4 to the Ra-02) |
+
+`generate_stl.py` (`wire_clip_checks()`, run inside `retention_checks()`)
+measures the following. All rows pass:
+
+| Check | Target | Measured |
+| --- | --- | --- |
+| 48T spur (3D, box vs spinning envelope) | ≥ 4 | 13.7 mm |
+| Any spinning part: spur teeth / hub, axle, pinions, A2212 / RS2205 bells | ≥ 1 | 13.7 mm |
+| Phase comb to spur / spur well / motor bell | | 13.7 / 9.2 / 23.5 mm |
+| ±21° steering sweep (plan) | ≥ 1.5 | 11.9 mm |
+| Tie rod + horn / MG90S | ≥ 1 | 12.9 / 11.7 mm |
+| Flexed hatch clip beams | ≥ 1 | 4.4 mm |
+| Cradles / saddle / ribs / posts / rails | > 0 | 1.2 mm (clip to clip 3.8) |
+| M3 holes / Ø5.5 standoffs | > 0 | 1.55 / 0.45 mm |
+| SPLITTER holes / SWITCH PAD + bracket + diffuser | > 0 | 14.8 / 5.4 mm |
+| Velcro slots / floor vents / spur well | > 0 | 5.1 / 1.6 / 9.2 mm |
+| 02 mount / 15 bracket | > 0 | 2.0 / 41.6 mm |
+| XT60 arches to 18650 fence / vents / 02 foot | > 0 | 1.2 / 1.6 / 17.6 mm |
+| Battery lift-out (18650 + LiPo footprints) | 0 blockers | 2.9 mm, 0 blockers |
+| Roof / nose wall / CAM deck / 433 MHz zone | > 0 | 30.3 / 11.8 / 8.8 / 13.0 mm |
+| 16: case wall / M3 boss / TFT header / KY-023 / pot + toggle | > 0 | 4.3 / 8.0 / 11.5 / 11.7 / 27.0 mm |
+| Wall thickness / strap tunnel / floating islands / open edges | ≥ 1.2 / ≥ 3.2 / 0 / 0 | 1.2 mm / 3.2 × 1.8 mm / 0 / 0 |
 
 ## Venturi ground-effect underbody
 

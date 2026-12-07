@@ -582,6 +582,122 @@ def esc_vent_slots():
     return [(-33.0, -14.0, yc, 1.25) for yc in (36.5, 40.0)]
 
 
+# --------------------------------------------------------------------------
+# Built-in wire management (01a, 01b, 16): zip-tie arches, cable combs, snap C-clips
+# --------------------------------------------------------------------------
+# Every clip is ONE simple profile extruded straight up from its deck / floor
+# (no islands, no supports, no bridges longer than the 3.6 mm strap tunnel):
+#   arch  - zip-tie anchor: inverted U whose tunnel runs ACROSS the wire; the deck is
+#           the tunnel floor, a 2.5..3.6 mm strap passes under the roof and round the loom
+#   comb  - n open-top slots (one wire / pair each) with 45 deg lead-in snap pinches
+#   cclip - open-top snap U-channel with 0.3..0.5 mm lead-in lips (servo ribbon, loom, coax)
+# Profiles: arch in (along wire, Z), extruded across it; comb / cclip in (across wire, Z),
+# extruded along it.  Legs, roofs, teeth, walls and bases are all >= 1.2 mm.
+TIE_SLOT = (3.6, 1.8)               # strap tunnel W (along the wire) x H under the roof
+TIE_LEG, TIE_ROOF = 1.4, 1.6
+CLIP_MIN_T = 1.2
+
+
+def _arch(name, part, wire, c, base, across, H=None, leg=TIE_LEG, slot=TIE_SLOT, note=""):
+    roof = TIE_ROOF if H is None else H - slot[1]
+    return dict(name=name, part=part, kind="arch", wire=wire, c=c, base=base, across=across, leg=leg,
+                slot=slot, roof=roof, H=slot[1] + roof, L=slot[0] + 2 * leg, note=note)
+
+
+def _comb(name, part, wire, c, base, n, ws, depth, L, tooth=1.6, pinch=0.3, foot=1.2, note=""):
+    return dict(name=name, part=part, kind="comb", wire=wire, c=c, base=base, n=n, ws=ws, depth=depth, L=L,
+                tooth=tooth, pinch=pinch, foot=foot, H=foot + depth, across=n * ws + (n + 1) * tooth, note=note)
+
+
+def _cclip(name, part, wire, c, base, wi, depth, L, tw=1.4, foot=1.2, lip=0.5, note=""):
+    return dict(name=name, part=part, kind="cclip", wire=wire, c=c, base=base, wi=wi, depth=depth, L=L,
+                tw=tw, foot=foot, lip=lip, H=foot + depth, across=wi + 2 * tw, note=note)
+
+
+def wire_clip_specs(part=None):
+    """Every built-in wire clip.  part: '01a', '01b', '16' or None (all)."""
+    B, F = CH_TOP, CTRL_FLOOR
+    ub = UBEC_BOX
+    specs = [
+        # 01b (a): XT60 / 14-16 AWG battery bus, two strap arches behind the 18650 fence, clear of the motor vents
+        _arch("XT60 bus arch A", "01b", "y", (-52.2, 13.0), B, 6.6, note="14-16 AWG pack lead -> XT60 junction"),
+        _arch("XT60 bus arch B", "01b", "y", (-52.2, 27.0), B, 6.6, note="XT60 junction -> ESC / UBEC branches"),
+        # 01b (b): 3 x 16 AWG motor phase comb, where the leads turn from the ESC corridor toward the motor
+        _comb("Motor phase comb", "01b", "y", (-60.0, 36.0), B, 3, 3.4, 4.2, 4.0, note="ESC A/B/C -> RS2205"),
+        # 01b (c): SG90 (D6) ribbon + brake LED (A1) pair, -Y corridor aft of the UBEC, inboard of the clip beam
+        _cclip("Servo / brake C-clip fwd", "01b", "x", (ub[0] - 5.0, -34.5), B, 5.0, 4.4, 5.0,
+               note="D6 SG90 + A1 brake LED"),
+        _cclip("Servo / brake C-clip aft", "01b", "x", (-68.5, -34.5), B, 5.0, 4.4, 5.0, note="-> 15 flap bracket"),
+        # 01a (d): centre SPI crossover under the ESP32-CAM deck, in the 5.5 mm bands between M3 grid rows
+        _arch("SPI crossover arch", "01a", "y", (41.0, -6.0), B, 14.2, leg=1.2, slot=(3.2, 1.8),
+              note="D2, D9-D13 via 1k/2k + 3.3 V"),
+        _comb("SPI crossover comb", "01a", "y", (41.0, 6.0), B, 4, 1.8, 4.0, 3.0, tooth=1.4, pinch=0.15,
+              note="4 slots x 2 Dupont leads"),
+        # 01a (e): nose loom ahead of the MG90S, clear of the steering sweep, splitter bolts and switch pad
+        _arch("Nose loom arch", "01a", "x", (91.0, 10.0), B, 9.0, note="HC-SR04 D7/D8, V-156 D4, A0 LEDs"),
+        _cclip("Nose loom C-clip", "01a", "x", (101.0, 10.0), B, 6.5, 5.4, 5.0, note="-> 10 nose bay"),
+        # 16 (f): controller floor cleats, Z 2.5..10
+        _arch("Ctrl SPI arch", "16", "x", (10.5, 22.0), F, 12.0, note="Nano <-> Ra-02 SPI + 3.3 V"),
+        _cclip("Ctrl front C-clip", "16", "x", (-30.0, -8.0), F, 5.0, 4.4, 5.0, note="KY-023 5 leads"),
+        _arch("Ctrl front arch", "16", "x", (24.0, -8.0), F, 9.0, note="KY-023 + B1K pot (A2)"),
+        _arch("Ctrl USB-C strain relief", "16", "y", (CTRL_USB[0], 52.0), F, 8.0, H=7.5,
+              note="power-bank lead rests on top, strap through the tunnel"),
+        _cclip("Ctrl IPEX hook", "16", "y", (CTRL_SMA[0], 47.0), F, 1.6, 2.4, 3.0, foot=5.1, lip=0.3,
+               note="1.13 mm IPEX pigtail -> SMA"),
+    ]
+    return [s for s in specs if part is None or s["part"] == part]
+
+
+def wire_clip_profile(sp):
+    """(profile points (u, v), plane, w0, w1) in the clip's local frame (centred on 0, v = height above base)."""
+    k, H = sp["kind"], sp["H"]
+    if k == "arch":                                       # (along wire, Z), extruded across the wire
+        a, sw, sh = sp["L"] / 2.0, sp["slot"][0] / 2.0, sp["slot"][1]
+        pts = [(-a, 0.0), (-sw, 0.0), (-sw, sh), (sw, sh), (sw, 0.0), (a, 0.0), (a, H), (-a, H)]
+        plane = "yz" if sp["wire"] == "y" else "xz"
+        return pts, plane, -sp["across"] / 2.0, sp["across"] / 2.0
+    if k == "comb":                                       # (across wire, Z), extruded along the wire
+        Wc, ws, t, p, f = sp["across"], sp["ws"], sp["tooth"], sp["pinch"], sp["foot"]
+        pts = [(-Wc / 2.0, 0.0), (Wc / 2.0, 0.0)]
+        for i in range(sp["n"], -1, -1):                  # tooth i, right to left, then slot i (left of it)
+            x0 = -Wc / 2.0 + i * (ws + t)
+            pts += [(x0 + t, H), (x0, H)]
+            if i > 0:
+                pts += [(x0 - p, H - 0.5), (x0, H - 1.0), (x0, f), (x0 - ws, f), (x0 - ws, H - 1.0), (x0 - ws + p, H - 0.5)]
+        pts = [(round(u, 6), round(v, 6)) for u, v in pts]   # shared slot / tooth corners must coincide exactly
+        plane = "xz" if sp["wire"] == "y" else "yz"
+        return pts, plane, -sp["L"] / 2.0, sp["L"] / 2.0
+    if k == "cclip":
+        wi, Wo, f, lip = sp["wi"] / 2.0, sp["across"] / 2.0, sp["foot"], sp["lip"]
+        pts = [(-Wo, 0.0), (Wo, 0.0), (Wo, H), (wi, H), (wi - lip, H - 0.6), (wi, H - 1.2), (wi, f),
+               (-wi, f), (-wi, H - 1.2), (-wi + lip, H - 0.6), (-wi, H), (-Wo, H)]
+        plane = "xz" if sp["wire"] == "y" else "yz"
+        return pts, plane, -sp["L"] / 2.0, sp["L"] / 2.0
+    raise ValueError(k)
+
+
+def wire_clip_box(sp):
+    """World (x0, y0, z0, x1, y1, z1) of one clip."""
+    cx, cy = sp["c"]
+    along = sp["L"] / 2.0
+    across = sp["across"] / 2.0
+    hx, hy = (across, along) if sp["wire"] == "y" else (along, across)
+    return (cx - hx, cy - hy, sp["base"], cx + hx, cy + hy, sp["base"] + sp["H"])
+
+
+def wire_clip(sp):
+    pts, plane, w0, w1 = wire_clip_profile(sp)
+    m = extrude(pts, (), w0, w1, plane, sp["name"])
+    return mk.translate(m, sp["c"][0], sp["c"][1], sp["base"])
+
+
+def wire_clips(part):
+    out = []
+    for sp in wire_clip_specs(part):
+        out += wire_clip(sp)
+    return out
+
+
 def chassis_front():
     w, nw = CH_HALF_W, NARROW_HALF_W
     outline = [(LAP, -w), (NARROW_X0, -w), (NARROW_X1, -nw), (CH_FRONT - 5, -nw), (CH_FRONT, -nw + 5),
@@ -614,6 +730,7 @@ def chassis_front():
     for x, y in ears:
         parts += mk.prism(rect(x - 3.0, y - 2.1, x + 3.0, y + 2.1), [hole(x, y, M2_PILOT, 12)],
                           CH_TOP, CH_TOP + 11.0, "servo_post")
+    parts += wire_clips("01a")                                  # SPI crossover arch + comb, nose loom arch + C-clip
     return parts
 
 
@@ -636,6 +753,7 @@ def chassis_rear():
         parts += _rail(RAIL_REAR_X[0], RAIL_REAR_X[1], s)
     for _name, _part, b in retention_boxes("01b"):              # 18650 saddle + ESC rear U-cradle + UBEC cradle
         parts += box(*b)
+    parts += wire_clips("01b")                                  # XT60 bus arches, motor phase comb, servo C-clips
     return parts
 
 
@@ -2137,6 +2255,7 @@ def controller_bottom():
         parts += _tube_at(x, y, 8.0, 2.6, CTRL_FLOOR, CTRL_TOP)
     parts += pcb_cradle(pcb_cradle_spec("ctrl_nano"))           # hole-less USB-C Nano: USB end open toward -X
     parts += pcb_cradle(pcb_cradle_spec("ctrl_ra02"))           # Ra-02 19 x 25, IPEX notches toward the SMA edge
+    parts += wire_clips("16")                                   # floor cleats: SPI, front harness, USB-C relief, IPEX hook
     return parts
 
 
