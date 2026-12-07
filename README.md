@@ -37,6 +37,7 @@ An open-source, **1:12 PLA-printable brushless RC supercar** and ergonomic handh
 ![Ergonomic Controller CAD](docs/images/controller_preview.png)
 ![Neptune 4 Packed Plates](docs/images/neptune4_plates_preview.png)
 ![Full Wiring Schematic](docs/images/wiring_diagram.png)
+![3S 18650 + HW-288 BMS & Charging Schematic](docs/images/battery_bms_wiring_diagram.png)
 
 </details>
 

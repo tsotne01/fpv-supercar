@@ -275,3 +275,29 @@ the LiPo (or lift the wheels) when you flash firmware.
 - **433 MHz antenna placement:** PLA is RF-transparent at 433 MHz. A helical spring or a U.FL wire / PCB dipole running lengthways under the rear hatch works well. Keep it away from carbon tape, the LiPo and the motor phase wires. For an SMA whip on the controller, use the top-edge notch in `16_controller_bottom`.
 - **Regulations:** 10 dBm at 433.92 MHz. Many regions also limit the duty cycle (e.g. 10 % in the EU). See `firmware/README.md` §3.
 - **Stage 2 FPV (separate system, no firmware in this repo yet):** the `ESP32-CAM` lies flat on the rear electronics deck on M3 standoffs. It takes **5 V + GND from the UBEC rail** and has no data wires to the Nano. The OV2640 FPC lens seats in the windshield cradle of `11_aero_teardrop_canopy_hatch.stl`. On the controller, remove `18_controller_display_bezel.stl` to expose the 3.5" 320×480 SPI TFT bay (4 × M3 bosses, 92 × 51 mm) for an `ESP32`. Because the ESP32 has 3.3 V logic, a Ra-02 wired to it needs **no dividers**.
+
+---
+
+## 7. Building & Charging a DIY 3S `18650` + `HW-288` BMS Pack (Optional Alternative to Pre-Built 3S LiPo)
+
+![3S 18650 + HW-288 BMS & Charging Schematic](images/battery_bms_wiring_diagram.png)
+
+*Regenerate with `python cad/render_battery_bms.py`.*
+
+If you build your own `3S` pack using three `18650 3.7 V (2900 mAh)` cells and an **`HW-288 3S 40A` balanced BMS** charged from an adjustable **12 V CV/CC bench power supply**:
+
+1. **Match all three cells first:** Measure every cell with a multimeter before wiring. All three must be within **`≤ 0.05 V`** of each other (otherwise charge/top them up individually first).
+2. **Use heavy power wire (not thin strands):** Wire `0V`, `12.6V`, `P+ (⊕)`, `P− (⊖)`, and cell-to-cell series bridges with **`14–16 AWG` silicone wire** (or spot-welded nickel strips + `14–16 AWG` leads to the BMS/XT60). Use `18–20 AWG` for the `4.2V` and `8.4V` balance taps.
+3. **HW-288 Pad Map:**
+   - **`0V`** → Cell 1 Negative (`B−`)
+   - **`4.2V`** → Bridge between Cell 1 `+` and Cell 2 `−`
+   - **`8.4V`** → Bridge between Cell 2 `+` and Cell 3 `−`
+   - **`12.6V`** → Cell 3 Positive (`B+`)
+   - **`⊕ (P+)` & `⊖ (P−)`** → **Common charge & discharge `XT60` port** (`⊕` = Red `+`, `⊖` = Black `−`). Many `HW-288` boards start sleeping at `0 V` on `P+/P−` until momentarily touched with `12.6 V` on `P+/P−`.
+4. **Insulate & Mount Inside Variant A Bay:** Place all 3 cells flat side-by-side (`~65 × 56 × 19 mm`) inside `01b_chassis_rear` (`91 mm` wide deck, Velcro slots underneath), insulate the `HW-288` PCB with Kapton/heat-shrink so solder pads can never short against the metal cell cans, and strap the pack flat (`~37 mm` total height vs `57 mm` inner canopy roof).
+5. **Charging Safely on an Adjustable 12 V CV/CC Supply:**
+   - **Unplug the `XT60` from the car completely.**
+   - Turn the power supply ON **before** connecting the battery and dial it to **`12.60 V`** (`NOT` `12.0 V`, never `> 12.6 V`) and **`1.0 A – 1.5 A`** current limit (`~0.35C–0.5C`).
+   - Verify `+` / `−` polarity with a multimeter, then connect `+` to `XT60 +` (`P+`) and `−` to `XT60 −` (`P−`).
+   - Unplug the **`XT60` FIRST** once charging current tapers below **`~0.10 A`**, **before** switching off AC power to the bench PSU (prevents back-drain into unpowered supply capacitors). Never charge unattended.
+6. **Launch Current Tip:** Generic `2900 mAh` 18650 cells sag on sudden startup spikes compared to high-C RC LiPo packs; start with the controller Speed Dial at **`60–80%`** so sudden launches do not trip the `HW-288` over-current shutoff.
