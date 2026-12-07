@@ -337,9 +337,23 @@ def render_plates_preview(plate_records):
             rx1 = bx0 + int((ox + px + pw) * scale)
             ry1 = by0 + int((oy + py + ph) * scale)
             draw.rectangle([rx0, ry0, rx1, ry1], fill=c_fill, outline=(25, 30, 38), width=2)
+            num = re.match(r"^(\d+[a-z]?)_", part["label"])
             short = re.sub(r"^\d+[a-z]?_", "", part["label"]).replace("aero_", "")
-            if pw * scale > 44 and ph * scale > 22:
-                draw.text((rx0 + 5, ry0 + 4), short[:18], fill=(255, 255, 255), font=f_xs)
+            full = f"{num.group(1)} {short}" if num else short
+            room = (rx1 - rx0) - 10
+            # Fit the label inside its box: full name, else truncated with an ellipsis, else the part number only
+            def fits(s):
+                return draw.textlength(s, font=f_xs) <= room
+            label = full
+            if not fits(label):
+                body = full
+                while len(body) > 4 and not fits(body.rstrip("_ ") + "…"):
+                    body = body[:-1]
+                label = body.rstrip("_ ") + "…" if len(body) > 4 else ""
+                if not label or not fits(label):
+                    label = num.group(1) if num else ""
+            if label and fits(label) and ph * scale > 20:
+                draw.text((rx0 + 5, ry0 + 4), label, fill=(255, 255, 255), font=f_xs)
 
         stat = f"Footprint: {rec['sx']:.0f} × {rec['sy']:.0f} × {rec['sz']:.0f} mm"
         if rec.get("grams") is not None:

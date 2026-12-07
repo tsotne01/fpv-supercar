@@ -720,7 +720,7 @@ def ctrl_runs():
     runs.append(Run("KY-023", "an", ky, [C_AN, C_AN, C_USB], clips=("Ctrl front C-clip",), width=1.8, num="6"))
     a2 = nano["A2"]
     pot = [(px - 9.0, py + 1.0), (f3[0] + 8.0, f3[1]), (f3[0], f3[1]), (-14.0, f3[1]), (a2[0] + 2.5, a2[1] - 6.0), (a2[0], a2[1])]
-    runs.append(Run("B1K pot", "an", pot, [C_AN, C_USB], clips=("Ctrl front arch",), width=1.8))
+    runs.append(Run("10k pot", "an", pot, [C_AN, C_USB], clips=("Ctrl front arch",), width=1.8))
     sma_y = P._top_edge_y(P.CTRL_SMA[0]) - 5.0
     ipex = [((ra[0] + ra[2]) / 2.0, ra[3] - 0.5), (f5[0] - 1.0, ra[3] + 2.0), (f5[0], f5[1]), (P.CTRL_SMA[0], sma_y)]
     runs.append(Run("IPEX", "rf", ipex, [C_RF], clips=("Ctrl IPEX hook",), width=1.5, dashed=True, num="R"))
@@ -1186,7 +1186,7 @@ def ctrl_panel(cfg, winfo):
         Callout(A(24.0, -12.5), "f3 · front arch (pot + 5 V)",
                 "X %s · Y %s" % (rng("Ctrl front arch", 0), rng("Ctrl front arch", 1)),
                 "Z %s" % rng("Ctrl front arch", 2), 1, CLIP),
-        Callout(A(px - 9.0, py - 4.0), "B1K pot wiper → %s" % pin(cfg, "PIN_POT"), "ends: 5V / GND", None, 0, C_AN),
+        Callout(A(px - 9.0, py - 4.0), "10k pot wiper → %s" % pin(cfg, "PIN_POT"), "ends: 5V / GND", None, 0, C_AN),
         Callout(A(-3.0, 4.0), "3.3 V LDO + caps (alloc.)", "Nano 5V → LDO → Ra-02", None, 0, C_3V3),
     ]
     xlim = (x0p + 12, x1p - 12)
@@ -1236,7 +1236,7 @@ def matrix_rows(car, ctl):
         (C_3V3, "3.3 V LoRa supply", "—", "Nano 5V → LDO → Ra-02", "+ 10–100 µF / 100 nF", "f1 arch"),
         (C_AN, "KY-023 VRy / VRx / SW", "%s / %s / %s" % (q("PIN_JOY_Y"), q("PIN_JOY_X"), q("PIN_JOY_BTN")), "joystick (+X pins) → Nano",
          "5-wire 26 AWG (+5 V, GND)", "f2 C-clip"),
-        (C_AN, "Speed-limit pot B1K", q("PIN_POT"), "pot wiper → Nano", "3-wire 26 AWG", "f3 arch"),
+        (C_AN, "Speed-limit pot 10k", q("PIN_POT"), "pot wiper → Nano", "3-wire 26 AWG", "f3 arch"),
         (C_RF, "433 MHz antenna", "IPEX", "Ra-02 → SMA bulkhead X 34", "1.13 mm IPEX pigtail", "f5 hook (no tight bends)"),
         (C_D1, "Stage 1 OLED SDA / SCL", "%s / %s" % (q("OLED_I2C_SDA"), q("OLED_I2C_SCL")), "Nano → bezel 18", "4-wire 26 AWG", "up to the lid"),
         (C_D2, "Stage 2 TFT CS / DC / RST", "%s / %s / %s" % (q("TFT_CS"), q("TFT_DC"), q("TFT_RST")), "Nano → 14-pin header X 46",

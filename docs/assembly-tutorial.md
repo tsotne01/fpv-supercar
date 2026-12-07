@@ -115,7 +115,7 @@ Follow [wiring.md](wiring.md) for full pin tables and resistor voltage dividers:
    - **Floor cleats on `16`:**
      - **f1** arch (`X 7.3..13.7`, `Y 16..28`): tie the Nano ↔ Ra-02 SPI + 3.3 V bundle.
      - **f2** C-clip (`X −32.5..−27.5`): snap in the KY-023 harness.
-     - **f3** arch (`X 20.8..27.2`): tie the B1K pot + 5 V.
+     - **f3** arch (`X 20.8..27.2`): tie the speed pot (10 kΩ, or B1K) + 5 V.
      - **f4** arch (`X −38..−30`, `Y 48.8..55.2`): zip-tie the USB-C power-bank lead here as a strain relief, on the USB notch axis.
      - **f5** hook (`X 31.8..36.2`, `Y 45.5..48.5`): guide the IPEX pigtail to the SMA bulkhead in a gentle arc.
      - Stage 2 TFT wires run at lid level, above the cleats.

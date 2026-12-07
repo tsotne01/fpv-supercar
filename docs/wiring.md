@@ -346,7 +346,7 @@ controller frame (floor at `Z 2.5`). The box is `X0..X1 · Y0..Y1 · top Z`.
 | e2 | 01a | snap C-clip | X 98.5..103.5 · Y 5.35..14.65 · Z 18.6 | nose loom, last hold before the 10 nose bay |
 | f1 | 16 | zip-tie arch | X 7.3..13.7 · Y 16..28 · Z 5.9 | controller Nano → Ra-02 SPI (D9–D13, D2) + 3.3 V |
 | f2 | 16 | snap C-clip | X −32.5..−27.5 · Y −11.9..−4.1 · Z 8.1 | KY-023 harness (A0/A1/D3, +5 V, GND) |
-| f3 | 16 | zip-tie arch | X 20.8..27.2 · Y −12.5..−3.5 · Z 5.9 | B1K speed pot (A2 wiper, 5 V, GND) |
+| f3 | 16 | zip-tie arch | X 20.8..27.2 · Y −12.5..−3.5 · Z 5.9 | 10 kΩ speed pot (B1K also OK; A2 wiper, 5 V, GND) |
 | f4 | 16 | zip-tie arch | X −38..−30 · Y 48.8..55.2 · Z 10 | USB-C power-bank lead strain relief, on the CTRL_USB notch axis (X −34) |
 | f5 | 16 | coax hook | X 31.8..36.2 · Y 45.5..48.5 · Z 10 | Ra-02 IPEX pigtail → SMA bulkhead (X 34). Gentle bend, no kinks |
 

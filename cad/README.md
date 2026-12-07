@@ -175,7 +175,7 @@ fused to its part, with walls ≥ 1.2 mm (`CLIP_MIN_T`) and no overhangs, so 01a
 | e2 nose loom C-clip | 01a | 98.5..103.5 · 5.35..14.65 · 18.6 | same loom → 10 nose bay |
 | f1 ctrl SPI arch | 16 | 7.3..13.7 · 16..28 · 5.9 | Nano ↔ Ra-02 SPI + 3.3 V |
 | f2 ctrl front C-clip | 16 | −32.5..−27.5 · −11.9..−4.1 · 8.1 | KY-023 harness |
-| f3 ctrl front arch | 16 | 20.8..27.2 · −12.5..−3.5 · 5.9 | B1K pot + 5 V |
+| f3 ctrl front arch | 16 | 20.8..27.2 · −12.5..−3.5 · 5.9 | speed pot (10 kΩ; B1K OK) + 5 V |
 | f4 USB-C strain relief | 16 | −38..−30 · 48.8..55.2 · 10 | power-bank lead, on the CTRL_USB axis (offset 0.0) |
 | f5 IPEX hook | 16 | 31.8..36.2 · 45.5..48.5 · 10 | IPEX pigtail → SMA (axis offset 0.0, 3.4 to the Ra-02) |
 
